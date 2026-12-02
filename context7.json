@@ -11,7 +11,7 @@
     "Use one OpenSheetMusicDisplay instance per container. In React, Vue, Angular or Svelte, call osmd.destroy() (OSMD 3.0) when the component unmounts or its score changes.",
     "destroy() aborts a load() still in flight, which then rejects with an Error named AbortError: treat that one as expected. OSMD 2.x has no destroy(): call clear() and dispose(), then empty the container.",
     "Zoom is osmd.Zoom with a capital Z, applied by the next render(). OSMD lays the score out again, so a smaller zoom fits more measures per line instead of shrinking a picture.",
-    "Set options in the constructor or with osmd.setOptions(), then render(). renderSingleHorizontalStaffline and the default notehead color only take effect when set before load(); IOSMDOptions lists every option.",
+    "Set options in the constructor or with osmd.setOptions(), then call render(), which applies them, also after load(). IOSMDOptions lists every option.",
     "Every render replaces the SVG elements, and OSMD also renders by itself (autoResize, renderNext batches). Re-attach listeners and colors in the onRender option (OSMD 3.0).",
     "autoResize is on by default; in 3.0 it follows the container's width and skips rendering a container without width. Set autoResize: false in Node.js.",
     "To transpose, set osmd.TransposeCalculator = new IntervalTransposeCalculator() first, then osmd.Sheet.Transpose = semitones, then render(). Without a calculator, Transpose does nothing.",
@@ -21,10 +21,11 @@
     "In Node.js the package is a CommonJS build: import the default export and take OpenSheetMusicDisplay from it. Set jsdom's window, document, DOMParser and Node as globals and give the container an offsetWidth.",
     "For PNG output in Node.js, install @napi-rs/canvas next to jsdom and use backend: 'canvas'. SVG needs jsdom only.",
     "For long scores, draw a range with drawFromMeasureNumber and drawUpToMeasureNumber, or draw in batches with renderNext() and enableIncrementalRenderingOnScroll().",
-    "Music Braille: load a score, then new BrailleConverter().convert(osmd.Sheet).text gives Unicode braille (Music Braille Code 2015). render() is not needed for it, except for format: 'facsimile', which also needs options.graphicSheet (osmd.GraphicSheet after render()).",
+    "Music Braille: after load(), new BrailleConverter().convert(osmd.Sheet).text gives Unicode braille (Music Braille Code 2015), without render(). Only format: 'facsimile' needs render() and options.graphicSheet: osmd.GraphicSheet.",
     "OSMD draws with its own patched VexFlow 1.2.93. Don't install VexFlow 4 or 5 for OSMD or use their APIs on OSMD's output.",
     "OSMD renders, it doesn't edit: code can hide, color or skip elements, not move or add notes.",
-    "PDF export isn't built into OSMD: render with the SVG backend (call renderRemaining() first after renderNext()), then put each page's SVG, osmd.drawer.Backends[i].getSvgElement(), into a PDF, e.g. with jsPDF, as an image or as vectors with svg2pdf.js. The OSMD demo's createPdf() does this.",
-    "Public OSMD plays no audio. The audio player (PlaybackManager), WAV and MP3 export and OSMD Native are OSMD Extended, the build for GitHub Sponsors. Jianpu (numbered musical notation, 简谱) is OSMD Extended too, in a build of its own (branch feat/jianpu), so that the default build stays small."
+    "PDF export isn't built in: render with the SVG backend (after renderNext(), call renderRemaining()), then put each page's osmd.Drawer.Backends[i].getSvgElement() into a PDF, e.g. with jsPDF and svg2pdf.js. The OSMD demo's createPdf() does this.",
+    "Public OSMD plays no audio. The audio player (PlaybackManager), WAV and MP3 export and OSMD Native are OSMD Extended, the build for GitHub Sponsors.",
+    "Jianpu (numbered musical notation, 简谱) is OSMD Extended too, in a build of its own (branch feat/jianpu), so that the default build stays small."
   ]
 }
