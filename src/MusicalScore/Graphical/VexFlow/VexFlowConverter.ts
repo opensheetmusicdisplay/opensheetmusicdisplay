@@ -1226,7 +1226,13 @@ export class VexFlowConverter {
                 modifier.setPosition(arrow.placement === PlacementEnum.Below
                     ? VF.Modifier.Position.BELOW
                     : VF.Modifier.Position.ABOVE);
-                (vfnote[0] as StaveNote).addModifier(vfnote[1], modifier);
+                // (Tab)Note.addModifier(modifier, index), unlike StaveNote.addModifier(index, modifier):
+                // the index-first order calls setNote on the index (TypeError) and the score does not load.
+                if (vfnote[0] instanceof VF.TabNote) {
+                    vfnote[0].addModifier(modifier, vfnote[1]);
+                } else {
+                    (vfnote[0] as StaveNote).addModifier(vfnote[1], modifier);
+                }
             }
         }
     }

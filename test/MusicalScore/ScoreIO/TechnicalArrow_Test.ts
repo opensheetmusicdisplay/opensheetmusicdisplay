@@ -69,6 +69,27 @@ describe("Technical arrows", () => {
         expect(arrows[15].sourceNote.Pitch.FundamentalNote).to.equal(NoteEnum.E);
     });
 
+    /** The staff the arrow is drawn on (each staff measure is its own .vf-measure). */
+    function staffRect(arrow: Element): DOMRect {
+        const stave: Element = arrow.closest(".vf-measure")?.querySelector(".vf-stave");
+        expect(stave, "the arrow's staff").to.not.equal(null);
+        return stave.getBoundingClientRect();
+    }
+
+    /** Fill of the arrowhead and stroke of the shaft, as the browser paints them. */
+    function paintOf(arrow: Element): { fill: string, stroke: string } {
+        const paths: SVGPathElement[] = Array.from(arrow.querySelectorAll("path"));
+        const head: SVGPathElement = paths.find((path: SVGPathElement): boolean => {
+            const fill: string = getComputedStyle(path).fill;
+            return fill !== "none" && fill !== "rgba(0, 0, 0, 0)";
+        });
+        const shaft: SVGPathElement = paths.find((path: SVGPathElement): boolean => getComputedStyle(path).stroke !== "none");
+        return {
+            fill: head ? getComputedStyle(head).fill : "",
+            stroke: shaft ? getComputedStyle(shaft).stroke : "",
+        };
+    }
+
     it("draws an arrow for every direction it read", async () => {
         const div: HTMLElement = TestUtils.getDivElement(document);
         div.style.width = "1200px";
@@ -84,5 +105,41 @@ describe("Technical arrows", () => {
             expect(Math.max(box.width, box.height)).to.be.greaterThan(12);
             expect(Math.min(box.width, box.height)).to.be.greaterThan(4);
         }
+        // arrows[0] is placement="above"; arrows[14] is the only placement="below" (see the read test).
+        const above: DOMRect = arrows[0].getBoundingClientRect();
+        const below: DOMRect = arrows[14].getBoundingClientRect();
+        expect(above.bottom, "an above arrow sits above the staff").to.be.lessThan(staffRect(arrows[0]).top);
+        expect(below.top, "a below arrow sits below the staff").to.be.greaterThan(staffRect(arrows[14]).bottom);
+
+        osmd.setOptions({ darkMode: true });
+        osmd.render();
+        for (const arrow of div.querySelectorAll(".vf-technicalarrow")) {
+            const paint: { fill: string, stroke: string } = paintOf(arrow);
+            expect(paint.fill, "dark mode arrowhead").to.equal("rgb(255, 255, 255)");
+            expect(paint.stroke, "dark mode shaft").to.equal("rgb(255, 255, 255)");
+        }
+    });
+
+    it("draws one arrow on each TAB note, and a colored note's arrow takes the note's color", async () => {
+        const div: HTMLElement = TestUtils.getDivElement(document);
+        div.style.width = "900px";
+        const osmd: OpenSheetMusicDisplay = new OpenSheetMusicDisplay(div, { autoResize: false, backend: "svg" });
+        const xml: string = new XMLSerializer().serializeToString(TestUtils.getScore("test_technical_arrow_tab.musicxml"));
+        await osmd.load(xml);
+        osmd.render();
+        const tabArrows: SVGGraphicsElement[] = Array.from(div.querySelectorAll(".vf-tabnote .vf-technicalarrow"));
+        const staveArrows: SVGGraphicsElement[] = Array.from(div.querySelectorAll(".vf-stavenote .vf-technicalarrow"));
+        // Four notes on each staff. A second createTechnicalArrows() would draw eight on the TAB staff.
+        expect(tabArrows, "one arrow per TAB note").to.have.length(4);
+        expect(staveArrows, "one arrow per notation note").to.have.length(4);
+        // The third note of each staff is placement="below".
+        for (const arrow of [staveArrows[2], tabArrows[2]]) {
+            const box: DOMRect = arrow.getBoundingClientRect();
+            expect(box.top, "the below arrow sits below its staff").to.be.greaterThan(staffRect(arrow).bottom);
+        }
+        const paints: { fill: string, stroke: string }[] = staveArrows.map(paintOf);
+        expect(paints.filter((paint) => paint.fill === "rgb(255, 0, 0)"), "the colored note's arrow").to.have.length(1);
+        expect(paints.filter((paint) => paint.fill === "rgb(0, 0, 0)"), "the other notation arrows").to.have.length(3);
+        expect(paints[3].stroke, "the colored note's shaft").to.equal("rgb(255, 0, 0)");
     });
 });
