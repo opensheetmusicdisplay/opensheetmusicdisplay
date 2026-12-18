@@ -17,7 +17,7 @@ import { Tie } from "../../VoiceData/Tie";
 import { SourceMeasure } from "../../VoiceData/SourceMeasure";
 import { SourceStaffEntry } from "../../VoiceData/SourceStaffEntry";
 import { MultiExpression } from "../../VoiceData/Expressions/MultiExpression";
-import { RepetitionInstruction } from "../../VoiceData/Instructions/RepetitionInstruction";
+import { RepetitionInstruction, RepetitionInstructionEnum } from "../../VoiceData/Instructions/RepetitionInstruction";
 import { Beam } from "../../VoiceData/Beam";
 import { ClefInstruction } from "../../VoiceData/Instructions/ClefInstruction";
 import { OctaveEnum, OctaveShift } from "../../VoiceData/Expressions/ContinuousExpressions/OctaveShift";
@@ -111,6 +111,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
   /** Multi-measure repeat units awaiting skyline reservation in the current render. */
   private measureRepeatUnitsPendingSkyline: VexFlowMeasureRepeat[] = [];
   private metronomePlacements: IMetronomePlacement[] = [];
+  private readonly staffLinesWithVoltas: Set<StaffLine> = new Set<StaffLine>();
 
   constructor(rules: EngravingRules) {
     super();
@@ -2811,8 +2812,60 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     // use top measure and staffline for positioning.
     if (uppermostMeasure) {
       const repetition: VF.Repetition = uppermostMeasure.addWordRepetition(repetitionInstruction);
-      this.placeWordRepetitionInSkyline(uppermostMeasure, repetition);
+      if (repetitionInstruction.type === RepetitionInstructionEnum.Ending) {
+        this.staffLinesWithVoltas.add(uppermostMeasure.ParentStaffLine);
+      } else {
+        this.placeWordRepetitionInSkyline(uppermostMeasure, repetition);
+      }
     }
+  }
+
+  /** Place each continuous stretch of ending brackets at one height per staff line. A word can reach into the previous
+   *  measure, e.g. a D.C. al Coda in a narrow measure (#2034). Reserving the bracket measure by measure pushed the
+   *  word above the previous segment, then the next segment above the word, leaving a step in the bracket. */
+  protected layoutVoltas(): void {
+    for (const staffLine of this.staffLinesWithVoltas) {
+      const voltas: VF.Volta[][] = staffLine.Measures.map((measure: GraphicalMeasure): VF.Volta[] => measure instanceof VexFlowMeasure
+        ? measure.getVFStave().getModifiers().filter((modifier): modifier is VF.Volta => modifier instanceof VF.Volta) : []);
+      // If a measure carries more than one ending, place the next one above the first one's updated skyline.
+      for (let layer: number = 0; voltas.some(parts => parts.length > layer); layer++) {
+        const segments: VF.Volta[] = [];
+        let startX: number;
+        for (let i: number = 0; i < voltas.length; i++) {
+          if (!voltas[i][layer]) {
+            continue;
+          }
+          const shape: BoundingBox = staffLine.Measures[i].PositionAndShape;
+          if (segments.length === 0) {
+            startX = shape.RelativePosition.x;
+          }
+          segments.push(voltas[i][layer]);
+          if (!voltas[i + 1]?.[layer]) {
+            this.placeVoltaSegments(staffLine, segments, startX, shape.RelativePosition.x + shape.Size.width);
+            segments.length = 0;
+          }
+        }
+      }
+    }
+    this.staffLinesWithVoltas.clear();
+  }
+
+  private placeVoltaSegments(staffLine: StaffLine, segments: VF.Volta[], startX: number, endX: number): void {
+    const skyline: SkyBottomLineCalculator = staffLine.SkyBottomLineCalculator;
+    let top: number = skyline.getSkyLineMinForLabel(startX, endX);
+    // Instructions in their default position don't reserve skyline space. The bracket still has to clear them.
+    for (const box of this.placedWordRepetitionBoxes.get(staffLine) ?? []) {
+      if (box.endX > startX && box.startX < endX) {
+        top = Math.min(top, box.top);
+      }
+    }
+    // A zero shift draws the line 6 units above the staff. Reserve 0.1 above it and 2 for the hooks and number below.
+    const unshiftedTop: number = -6.1;
+    const bracketTop: number = Math.min(unshiftedTop + this.rules.VoltaOffset, top - 2);
+    for (const segment of segments) {
+      segment.setShiftY((bracketTop - unshiftedTop) * unitInPixels);
+    }
+    skyline.updateSkyLineInRange(startX, endX, bracketTop);
   }
 
   /** The repetition instruction boxes already placed per staff line, for their mutual collision checks.
