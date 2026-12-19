@@ -10,11 +10,12 @@ import { SkyBottomLineCalculator } from "./SkyBottomLineCalculator";
 import { BoundingBox } from "./BoundingBox";
 import { Matrix2D } from "../../Common/DataObjects/Matrix2D";
 import { LinkedVoice } from "../VoiceData/LinkedVoice";
+import { Note } from "../VoiceData/Note";
 import { GraphicalVoiceEntry } from "./GraphicalVoiceEntry";
 import { GraphicalStaffEntry } from "./GraphicalStaffEntry";
 import { GraphicalMeasure } from "./GraphicalMeasure";
 import { Fraction } from "../../Common/DataObjects/Fraction";
-import { StemDirectionType } from "../VoiceData/VoiceEntry";
+import { StemDirectionType, VoiceEntry } from "../VoiceData/VoiceEntry";
 import { GraphicalLabel } from "./GraphicalLabel";
 import { MusicSystem } from "./MusicSystem";
 import { VexFlowGraphicalNote, unitInPixels } from "./VexFlow";
@@ -652,6 +653,12 @@ export class GraphicalSlur extends GraphicalCurve {
         if (startStaffLine.ParentMusicSystem !== endStaffLine.ParentMusicSystem) {
             return false;
         }
+        const placement: PlacementEnum = this.slur.PlacementXml;
+        if (rules.SlurPlacementFromXML && (placement === PlacementEnum.Above || placement === PlacementEnum.Below)) {
+            this.placement = placement;
+            this.calculatePlacedCrossStaffCurve(slurStartNote, slurEndNote, startStaffLine.PositionAndShape.AbsolutePosition);
+            return true;
+        }
         const systemBox: BoundingBox = startStaffLine.ParentMusicSystem.PositionAndShape;
 
         // notehead positions of both notes, relative to the common MusicSystem
@@ -688,9 +695,7 @@ export class GraphicalSlur extends GraphicalCurve {
         // The curve bows out (vertically) from the line connecting the two notes.
         const dx: number = endX - startX;
         const dy: number = endY - startY;
-        const distance: number = Math.sqrt(dx * dx + dy * dy);
-        const bow: number = Math.max(rules.SlurCrossStaffMinBow,
-                                     Math.min(rules.SlurCrossStaffMaxBow, distance * rules.SlurCrossStaffBowFactor));
+        const bow: number = this.crossStaffBow(dx, dy);
         const bowSign: number = this.placement === PlacementEnum.Above ? -1 : 1; // -1 = upwards (smaller y)
 
         this.bezierStartPt = new PointF2D(startX, startY);
@@ -698,6 +703,65 @@ export class GraphicalSlur extends GraphicalCurve {
         this.bezierEndControlPt = new PointF2D(startX + dx * 0.75, startY + dy * 0.75 + bowSign * bow);
         this.bezierEndPt = new PointF2D(endX, endY);
         return true;
+    }
+
+    private crossStaffBow(dx: number, dy: number): number {
+        const distance: number = Math.sqrt(dx * dx + dy * dy);
+        return Math.max(this.rules.SlurCrossStaffMinBow,
+                        Math.min(this.rules.SlurCrossStaffMaxBow, distance * this.rules.SlurCrossStaffBowFactor));
+    }
+
+    /** The edge of the chord on the slur's side, relative to the starting staffline. On the stem side use
+     *  the actual tip, since a beam between staves can extend a stem well beyond its voice entry's box. */
+    private crossStaffEdge(note: GraphicalNote, origin: PointF2D): PointF2D {
+        const above: boolean = this.placement === PlacementEnum.Above;
+        const vfNote: VF.StaveNote = (note as VexFlowGraphicalNote).vfnote?.[0] as VF.StaveNote;
+        if (vfNote?.hasStem() && vfNote.getStemDirection() === (above ? VF.Stem.UP : VF.Stem.DOWN)) {
+            return new PointF2D(vfNote.getStemX() / unitInPixels - origin.x, vfNote.getStemExtents().topY / unitInPixels - origin.y);
+        }
+        const box: BoundingBox = note.parentVoiceEntry.PositionAndShape;
+        return new PointF2D(note.PositionAndShape.AbsolutePosition.x - origin.x,
+                            box.AbsolutePosition.y - origin.y + (above ? box.BorderTop : box.BorderBottom));
+    }
+
+    /** XML placement puts both ends on the same side. Clear the notes of the voice in between them as well,
+     *  particularly where it switches staves and the straight line between the ends would cut through the notes. */
+    private calculatePlacedCrossStaffCurve(startNote: GraphicalNote, endNote: GraphicalNote, origin: PointF2D): void {
+        const side: number = this.placement === PlacementEnum.Above ? -1 : 1;
+        const start: PointF2D = this.crossStaffEdge(startNote, origin);
+        const end: PointF2D = this.crossStaffEdge(endNote, origin);
+        start.y += side * this.rules.SlurNoteHeadYOffset;
+        end.y += side * this.rules.SlurNoteHeadYOffset;
+        const dx: number = end.x - start.x;
+        const dy: number = end.y - start.y;
+        const bow: number = this.crossStaffBow(dx, dy);
+        const left: PointF2D = new PointF2D(dx * 0.25, bow);
+        const right: PointF2D = new PointF2D(dx * 0.75, bow);
+
+        // getMisses() works with heights above a horizontal baseline. Subtract the sloping baseline
+        // from the notes, then add it back to the control points after raising them.
+        const obstacles: PointF2D[] = [];
+        const entries: VoiceEntry[] = this.slur.StartNote.ParentVoiceEntry.ParentVoice.VoiceEntries;
+        const first: number = entries.indexOf(this.slur.StartNote.ParentVoiceEntry);
+        const last: number = first < 0 ? -1 : entries.indexOf(this.slur.EndNote.ParentVoiceEntry, first + 1);
+        for (let i: number = first + 1; i < last; i++) {
+            const source: Note = entries[i].Notes.find(n => n.isVisible() && !n.isRest());
+            const note: GraphicalNote = source && this.rules.GNote(source);
+            if (!note) {
+                continue;
+            }
+            const edge: PointF2D = this.crossStaffEdge(note, origin);
+            const x: number = edge.x - start.x;
+            if (x > 0 && x < dx) {
+                obstacles.push(new PointF2D(x, side * (edge.y - start.y - dy * x / dx)));
+            }
+        }
+        const raised: {startY: number, endY: number} =
+            this.getRaisedControlPoints(left, right, dx, this.getMisses(left, right, dx, obstacles));
+        this.bezierStartPt = start;
+        this.bezierStartControlPt = new PointF2D(start.x + left.x, start.y + dy * 0.25 + side * raised.startY);
+        this.bezierEndControlPt = new PointF2D(start.x + right.x, start.y + dy * 0.75 + side * raised.endY);
+        this.bezierEndPt = end;
     }
 
     /**
