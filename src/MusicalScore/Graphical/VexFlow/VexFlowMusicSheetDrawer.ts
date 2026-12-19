@@ -52,6 +52,8 @@ export const unitInPixels: number = 10;
 export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
     private backend: VexFlowBackend;
     private backends: VexFlowBackend[] = [];
+    /** Slurs to draw once the beams have extended their stems on both staves of this system. */
+    private readonly crossStaffSlurs: {slur: GraphicalSlur, origin: PointF2D, group: Node}[] = [];
     private zoom: number = 1.0;
     private pageIdx: number = 0; // this is a bad solution, should use MusicPage.PageNumber instead.
 
@@ -132,7 +134,7 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
         super.drawStaffLine(staffLine);
         const absolutePos: PointF2D = staffLine.PositionAndShape.AbsolutePosition;
         if (this.rules.RenderSlurs) {
-            this.drawSlurs(staffLine as VexFlowStaffLine, absolutePos);
+            this.drawSlurs(staffLine as VexFlowStaffLine, absolutePos, stafflineNode);
         }
         if (this.rules.RenderGlissandi) {
             this.drawGlissandi(staffLine as VexFlowStaffLine, absolutePos);
@@ -151,24 +153,19 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
         return `osmd-staffline${staffLine.ParentMusicSystem.Id}-${staffLine.ParentStaff.idInMusicSheet}`;
     }
 
-    private drawSlurs(vfstaffLine: VexFlowStaffLine, absolutePos: PointF2D): void {
+    private drawSlurs(vfstaffLine: VexFlowStaffLine, absolutePos: PointF2D, stafflineNode: Node): void {
         for (const graphicalSlur of vfstaffLine.GraphicalSlurs) {
             // lazy horizontal: gate by the slur's actual note x-positions (forward-stable), not its bezier
-            // points. Cross-staff slurs recompute their bezier here (at draw time) and can be degenerate in a
+            // points. Cross-staff slurs recompute their bezier at draw time and can be degenerate in a
             // partial layout, so a bezier-based gate would let them slip into several batches at once.
             if (!this.lazyDrawsSlur(graphicalSlur)) {
                 continue;
             }
             if (graphicalSlur.slur.isCrossed()) {
-                if (!this.rules.RenderSlursAcrossStaves) {
-                    continue; // cross-staff slurs disabled (supplementary to RenderSlurs)
+                if (this.rules.RenderSlursAcrossStaves) {
+                    this.crossStaffSlurs.push({slur: graphicalSlur, origin: absolutePos, group: stafflineNode});
                 }
-                // A cross-staff slur spans two stafflines, so its curve is calculated here (at draw time, when
-                // both stafflines have their final positions) rather than in calculateSlurs(). It is attached
-                // to the start note's staffline, so absolutePos already refers to that staffline.
-                if (!graphicalSlur.calculateCurveCrossStaff(this.rules)) {
-                    continue; // couldn't be calculated (e.g. notes in different systems)
-                }
+                continue;
             }
             this.drawSlur(graphicalSlur, absolutePos);
         }
@@ -319,6 +316,16 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
             }
         } catch (ex) {
             log.warn("VexFlowMusicSheetDrawer.drawCrossStaffBeams", ex);
+        }
+        // Both staves and the tips of their stems are now at their final positions. Keep each slur
+        // in the SVG group of its start staffline, including in lazy horizontal rendering.
+        for (const {slur, origin, group} of this.crossStaffSlurs.splice(0)) {
+            if (slur.calculateCurveCrossStaff(this.rules)) {
+                this.drawSlur(slur, origin);
+                if (group && slur.SVGElement) {
+                    group.appendChild(slur.SVGElement);
+                }
+            }
         }
     }
 
