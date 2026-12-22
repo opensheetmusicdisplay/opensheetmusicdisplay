@@ -114,6 +114,20 @@ export class Barline extends StaveModifier {
     this.setPosition(StaveModifier.Position.BEGIN);
     this.setType(type);
   }
+  // VexFlowPatch: px the repeat dots reach further per unit of staff scale above 1 (see drawRepeatBar()). Forward dots
+  //   end at x + 4 + 6 * scale, backward dots begin at x - 5 - 5 * scale: the layoutMetricsMap values at scale 1.
+  static get REPEAT_DOTS_FORWARD_GROWTH() { return 6; }
+  static get REPEAT_DOTS_BACKWARD_GROWTH() { return 5; }
+
+  // VexFlowPatch: px the forward dots reach further right and the backward dots further left than at scale 1.
+  //   Used by getRepeatDotsGrowth() and by OSMD's measure widths.
+  static getRepeatDotsGrowthForScale(scale) {
+    return {
+      forward: Barline.REPEAT_DOTS_FORWARD_GROWTH * (scale - 1),
+      backward: Barline.REPEAT_DOTS_BACKWARD_GROWTH * (scale - 1),
+    };
+  }
+
   getCategory() { return Barline.CATEGORY; }
   getType() { return this.type; }
   setType(type) {
@@ -124,7 +138,37 @@ export class Barline extends StaveModifier {
     this.setWidth(this.widths[this.type]);
     this.setPadding(this.paddings[this.type]);
     this.setLayoutMetrics(this.layoutMetricsMap[this.type]);
+    // VexFlowPatch: widen the metrics by the grown dots (setRepeatLayoutScale()). The table keeps the scale 1 values.
+    if (this.repeatLayoutScale > 1) {
+      const growth = this.getRepeatDotsGrowth();
+      const metrics = this.layoutMetricsMap[this.type];
+      this.setLayoutMetrics(Object.assign({}, metrics, { xMin: metrics.xMin - growth.backward, xMax: metrics.xMax + growth.forward }));
+    }
     return this;
+  }
+
+  // VexFlowPatch: lays out a repeat for dots of this staff scale. OSMD passes the largest scale in the score, since all
+  //   staves share the barline x. The width leaves out grown forward dots: OSMD moves every staff's note start past them.
+  setRepeatLayoutScale(scale) {
+    this.repeatLayoutScale = scale;
+    return this.setType(this.type);
+  }
+
+  // VexFlowPatch: getRepeatDotsGrowthForScale() for this barline's type and repeat layout scale. 0 on sides without dots.
+  getRepeatDotsGrowth() {
+    const growth = { forward: 0, backward: 0 };
+    if (!(this.repeatLayoutScale > 1)) {
+      return growth;
+    }
+    const scaleGrowth = Barline.getRepeatDotsGrowthForScale(this.repeatLayoutScale);
+    const TYPE = Barline.type;
+    if (this.type === TYPE.REPEAT_END || this.type === TYPE.REPEAT_BOTH) {
+      growth.backward = scaleGrowth.backward;
+    }
+    if (this.type === TYPE.REPEAT_BEGIN || this.type === TYPE.REPEAT_BOTH) {
+      growth.forward = scaleGrowth.forward;
+    }
+    return growth;
   }
 
   // Draw barlines

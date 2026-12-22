@@ -638,6 +638,14 @@ export class Stave extends Element {
     }
 
     this.end_x = endModifiers.length === 1 ? this.x + this.width : x;
+    // VexFlowPatch: end the notes before the grown repeat dots of a lone end barline (Barline.setRepeatLayoutScale()).
+    //   With more end modifiers, x already includes them.
+    if (endModifiers.length === 1 && endModifiers[0].getRepeatDotsGrowth) {
+      const growth = endModifiers[0].getRepeatDotsGrowth().backward;
+      if (growth > 0) {
+        this.end_x -= growth;
+      }
+    }
     this.formatted = true;
   }
 

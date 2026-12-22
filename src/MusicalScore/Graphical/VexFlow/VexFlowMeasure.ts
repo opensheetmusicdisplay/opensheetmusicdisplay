@@ -116,6 +116,11 @@ export class VexFlowMeasure extends GraphicalMeasure {
     /** Repeat unit drawn in place of this measure's note content, if any. */
     public MeasureRepeat: VexFlowMeasureRepeat;
 
+    /** The staff scale the repeat barlines are laid out for: the score's largest visible staff scale, at least 1, since all
+     *  staves share the barline x. Set by VexFlowMusicSheetCalculator before the systems are built.
+     */
+    public RepeatLayoutScale: number = 1;
+
     public get NotesAreAbbreviated(): boolean {
         return this.MeasureRepeat !== undefined;
     }
@@ -243,12 +248,16 @@ export class VexFlowMeasure extends GraphicalMeasure {
             //     return 5.0 / unitInPixels;
             //     case SystemLinesEnum.ThinBold:
             //     return 5.0 / unitInPixels;
-            // but just add a little extra space for repetitions (cosmetics):
+            // but just add a little extra space for repetitions (cosmetics), and for grown repeat dots:
             case SystemLinesEnum.BoldThinDots:
+                return 10.0 / unitInPixels + this.getRepeatDotsGrowth().forward;
             case SystemLinesEnum.DotsThinBold:
-                return 10.0 / unitInPixels;
-            case SystemLinesEnum.DotsBoldBoldDots: // :||: = repeat ends, another repeat starts in next measure
-                return 10.0 / unitInPixels + this.rules.RepeatEndStartPadding;
+                return 10.0 / unitInPixels + this.getRepeatDotsGrowth().backward;
+            case SystemLinesEnum.DotsBoldBoldDots: { // :||: = repeat ends, another repeat starts in next measure
+                // MusicSystemBuilder gives half to each of the two measures
+                const growth: RepeatDotsGrowth = this.getRepeatDotsGrowth();
+                return 10.0 / unitInPixels + this.rules.RepeatEndStartPadding + growth.forward + growth.backward;
+            }
             default:
                 return 0;
         }
@@ -456,6 +465,26 @@ export class VexFlowMeasure extends GraphicalMeasure {
         return this.updateInstructionWidth();
     }
 
+    /** The patched Barline.getRepeatDotsGrowthForScale() for RepeatLayoutScale, in units. 0 at scale 1. */
+    public getRepeatDotsGrowth(): RepeatDotsGrowth {
+        const barline: any = VF.Barline; // the patched statics aren't typed
+        const growth: RepeatDotsGrowth = barline.getRepeatDotsGrowthForScale(this.RepeatLayoutScale); // in px
+        return {
+            forward: growth.forward / unitInPixels,
+            backward: growth.backward / unitInPixels,
+        };
+    }
+
+    /** The VF.Barline at the stave's begin, its first modifier. Typed any, since the patched methods aren't typed. */
+    public getBeginBarline(): any {
+        return (this.stave as any)?.modifiers[0]; // any = VF.Barline
+    }
+
+    /** The VF.Barline at the stave's end, its second modifier. See getBeginBarline(). */
+    public getEndBarline(): any {
+        return (this.stave as any)?.modifiers[1]; // any = VF.Barline
+    }
+
     // Render initial line is whether or not to render a single bar line at the beginning (if the repeat line we are drawing is
     // offset by a clef, for ex.)
     public addMeasureLine(lineType: SystemLinesEnum, linePosition: SystemLinePosition, renderInitialLine: boolean = true): void {
@@ -499,6 +528,14 @@ export class VexFlowMeasure extends GraphicalMeasure {
                 break;
             default:
                 break;
+        }
+        if (this.RepeatLayoutScale > 1) {
+            // lay the barline out for the grown dots. getLineWidth() already reserved their room in the measure widths.
+            const barline: any = linePosition === SystemLinePosition.MeasureBegin ? this.getBeginBarline() : this.getEndBarline();
+            const type: number = barline.getType();
+            if (type === VF.Barline.type.REPEAT_BEGIN || type === VF.Barline.type.REPEAT_END || type === VF.Barline.type.REPEAT_BOTH) {
+                barline.setRepeatLayoutScale(this.RepeatLayoutScale);
+            }
         }
     }
 
@@ -2695,6 +2732,14 @@ export class VexFlowMeasure extends GraphicalMeasure {
         //   Vexflow takes the id from the tie's first note, which the part of a tie continued in the next system doesn't have.
         (stavetie as any).setStartNoteId((graphicalTie.StartNote as VexFlowGraphicalNote)?.getSVGId());
     }
+}
+
+/** How much further repeat dots reach than at staff scale 1, see VexFlowMeasure.getRepeatDotsGrowth(). */
+export interface RepeatDotsGrowth {
+    /** A forward repeat's growth to the right. */
+    forward: number;
+    /** A backward repeat's growth to the left. */
+    backward: number;
 }
 
 // Gives the position of the Stave - replaces the function get Position() in the description of class StaveModifier in vexflow.d.ts

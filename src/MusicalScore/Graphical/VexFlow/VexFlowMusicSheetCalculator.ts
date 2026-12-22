@@ -112,6 +112,8 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
   /** Multi-measure repeat units awaiting skyline reservation in the current render. */
   private measureRepeatUnitsPendingSkyline: VexFlowMeasureRepeat[] = [];
   private metronomePlacements: IMetronomePlacement[] = [];
+  /** The largest visible staff scale, at least 1, see VexFlowMeasure.RepeatLayoutScale. Set at the start of each layout. */
+  private repeatLayoutScale: number = 1;
 
   constructor(rules: EngravingRules) {
     super();
@@ -156,9 +158,23 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     this.previousChordOverflowsByStaff.clear();
     this.metronomePlacements = [];
     this.dashSpace = undefined;
+    this.updateStaffScaleSummary();
     for (const graphicalMeasures of this.graphicalMusicSheet.MeasureList) {
       for (const graphicalMeasure of graphicalMeasures) {
+        if (graphicalMeasure) {
+          (<VexFlowMeasure>graphicalMeasure).RepeatLayoutScale = this.repeatLayoutScale;
+        }
         (<VexFlowMeasure>graphicalMeasure)?.clean();
+      }
+    }
+  }
+
+  /** Sets repeatLayoutScale for this layout. */
+  private updateStaffScaleSummary(): void {
+    this.repeatLayoutScale = 1;
+    for (const staff of this.graphicalMusicSheet.ParentMusicSheet.Staves) {
+      if (staff.isVisible()) {
+        this.repeatLayoutScale = Math.max(this.repeatLayoutScale, staff.getEffectiveScale(this.rules));
       }
     }
   }
