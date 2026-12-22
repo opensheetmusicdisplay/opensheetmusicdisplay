@@ -17,7 +17,8 @@ import {LyricsEntry} from "../VoiceData/Lyrics/LyricsEntry";
 import {LyricWord} from "../VoiceData/Lyrics/LyricsWord";
 import {GroupSymbol, InstrumentalGroup} from "../InstrumentalGroup";
 import {SubInstrument} from "../SubInstrument";
-import {MidiInstrument} from "../VoiceData/Instructions/ClefInstruction";
+import {ClefEnum, ClefInstruction, MidiInstrument} from "../VoiceData/Instructions/ClefInstruction";
+import {VerticalSourceStaffEntryContainer} from "../VoiceData/VerticalSourceStaffEntryContainer";
 import {AbstractNotationInstruction} from "../VoiceData/Instructions/AbstractNotationInstruction";
 import {Label} from "../Label";
 import {MusicSymbolModuleFactory} from "./MusicSymbolModuleFactory";
@@ -236,6 +237,7 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
         }
         this.musicSheet.checkForInstrumentWithNoVoice();
         this.musicSheet.fillStaffList();
+        this.markStavesWithTabClef(this.musicSheet);
         if (this.rules.RelinkLyricWordsAcrossVoices) {
             this.relinkLyricWordsAcrossVoices(this.musicSheet);
         }
@@ -250,6 +252,20 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
         // the mapping between enrolled and sheet timestamps (absoluteEnrolledToSheetTimestamp()) and the selection
         this.musicSheet.MusicPartManager.init();
         return this.musicSheet;
+    }
+
+    /** Sets Staff.hasTabClef for the staves with a TAB clef anywhere, so that a staff changing to TAB keeps scale 1 throughout. */
+    private markStavesWithTabClef(musicSheet: MusicSheet): void {
+        const isTabClef: (staffEntry: SourceStaffEntry) => boolean = (staffEntry: SourceStaffEntry): boolean =>
+            staffEntry?.Instructions.some((instruction: AbstractNotationInstruction): boolean =>
+                instruction instanceof ClefInstruction && instruction.ClefType === ClefEnum.TAB) ?? false;
+        musicSheet.Staves.forEach((staff: Staff, staffIndex: number): void => {
+            staff.hasTabClef = musicSheet.SourceMeasures.some((sourceMeasure: SourceMeasure): boolean =>
+                isTabClef(sourceMeasure.FirstInstructionsStaffEntries[staffIndex]) ||
+                isTabClef(sourceMeasure.LastInstructionsStaffEntries[staffIndex]) ||
+                sourceMeasure.VerticalSourceStaffEntryContainers.some((container: VerticalSourceStaffEntryContainer): boolean =>
+                    isTabClef(container.StaffEntries[staffIndex])));
+        });
     }
 
     /**

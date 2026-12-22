@@ -424,10 +424,11 @@ export class MusicSystemBuilder {
                 }
             }
         }
+        const scales: number[] = staffList.map((staff: Staff): number => staff.getEffectiveScale(this.rules));
         let yOffsetSum: number = 0;
         for (let i: number = 0; i < staffList.length; i++) {
             this.addStaffLineToMusicSystem(musicSystem, yOffsetSum, staffList[i]);
-            yOffsetSum += this.rules.StaffHeight;
+            yOffsetSum += musicSystem.StaffLines[musicSystem.StaffLines.length - 1].RulesStaffHeight;
             if (i + 1 < staffList.length) {
                 let yOffset: number = 0;
                 if (this.leadSheet && !multiLyrics) {
@@ -439,6 +440,8 @@ export class MusicSystemBuilder {
                         yOffset = this.rules.StaffDistance;
                     }
                 }
+                // the distance takes the larger scale of the two staves
+                yOffset *= Math.max(scales[i], scales[i + 1]);
                 yOffsetSum += yOffset;
             }
         }
@@ -463,14 +466,15 @@ export class MusicSystemBuilder {
             boundingBox.RelativePosition = relativePosition;
             boundingBox.BorderLeft = 0.0;
             boundingBox.BorderTop = 0.0;
-            boundingBox.BorderBottom = this.rules.StaffHeight;
+            const staffHeight: number = staffLine.RulesStaffHeight; // not StaffHeight, which differs for TAB
+            boundingBox.BorderBottom = staffHeight;
             for (let i: number = 0; i < 5; i++) {
                 const start: PointF2D = new PointF2D();
                 start.x = 0.0;
-                start.y = i * this.rules.StaffHeight / 4;
+                start.y = i * staffHeight / 4;
                 const end: PointF2D = new PointF2D();
                 end.x = staffLine.PositionAndShape.Size.width;
-                end.y = i * this.rules.StaffHeight / 4;
+                end.y = i * staffHeight / 4;
                 if (this.leadSheet) {
                     start.y = end.y = 0;
                 }
@@ -874,7 +878,7 @@ export class MusicSystemBuilder {
         }
         measure.PositionAndShape.BorderLeft = 0.0;
         measure.PositionAndShape.BorderTop = 0.0;
-        measure.PositionAndShape.BorderBottom = this.rules.StaffHeight;
+        measure.PositionAndShape.BorderBottom = measure.ParentStaffLine.RulesStaffHeight;
         const width: number = this.rules.MeasureLeftMargin + measure.beginInstructionsWidth + this.rules.MeasureRightMargin;
         measure.PositionAndShape.BorderRight = width;
         // Set minimumStaffEntriesWidth so stretchMusicSystem uses a correct value (not -1 from the constructor):
@@ -1298,10 +1302,13 @@ export class MusicSystemBuilder {
                     const distance: number = bottomLineValue - skylineValue;
                     maxDistance = Math.max(distance, maxDistance);
                 }
+                const upperStaffLine: StaffLine = musicSystem.StaffLines[i];
+                const lowerStaffLine: StaffLine = musicSystem.StaffLines[i + 1];
                 // 2. Add user defined distance between sky bottom line
-                maxDistance += this.rules.MinSkyBottomDistBetweenStaves;
+                maxDistance += this.rules.MinSkyBottomDistBetweenStaves * Math.max(upperStaffLine.Scale, lowerStaffLine.Scale);
                 // 3. Take the maximum between previous value and user defined value for staff line minimum distance
-                maxDistance = Math.max(maxDistance, this.rules.StaffHeight + this.rules.MinimumStaffLineDistance);
+                maxDistance = Math.max(maxDistance, upperStaffLine.RulesStaffHeight +
+                    this.rules.MinimumStaffLineDistance * Math.max(upperStaffLine.Scale, lowerStaffLine.Scale));
                 if (this.rules.SnapStafflinesToCrispPixels) {
                     // Round to whole pixels (0.1 units): all stafflines of the system then share the same
                     // sub-pixel phase, which calculateMusicSystemsRelativePositions snaps to crisp

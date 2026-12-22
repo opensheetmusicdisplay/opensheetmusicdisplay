@@ -34,6 +34,7 @@ import { BoundingBox } from "../BoundingBox";
 import { PlacementEnum } from "../../VoiceData/Expressions/AbstractExpression";
 import { VexFlowKeySignatureNote } from "./VexFlowKeySignatureNote";
 import { CollectionUtil } from "../../../Util/CollectionUtil";
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
 
 export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
     /**
@@ -177,6 +178,14 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
         const se: VexFlowStaffEntry = graphicalStaffEntry as VexFlowStaffEntry;
         const vfClefParams: { type: string, size: string, annotation: string } = VexFlowConverter.Clef(clefInstruction, "small");
         se.vfClefBefore = new VF.ClefNote(vfClefParams.type, vfClefParams.size, vfClefParams.annotation);
+        const measure: GraphicalMeasure = graphicalStaffEntry.parentMeasure;
+        const staffScale: number = measure.getStaffScale(measure.parentSourceMeasure.Rules);
+        if (staffScale !== 1) {
+            const clefNote: any = se.vfClefBefore;
+            VexFlowStaffScale.scaleClefGlyph(clefNote, staffScale);
+            clefNote.setStaffScale(staffScale); // for the octave annotation ("8", "15")
+            clefNote.setWidth(clefNote.glyph.getMetrics().width);
+        }
         return;
     }
 
@@ -196,6 +205,10 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
             // Match addKeyAtBegin: reserve width but hide SVG output as well as Canvas ink.
             (signature as any).setStyle({fillStyle: "#00000000", strokeStyle: "#00000000"});
             (signature.keySignature as any).hidden = true;
+        }
+        const keyScale: number = measure.getStaffScale(rules);
+        if (keyScale !== 1) { // the glyphs are created when it's formatted
+            (signature.keySignature as any).glyphFontScale *= keyScale;
         }
         (graphicalStaffEntry as VexFlowStaffEntry).vfKeys.push(signature);
     }

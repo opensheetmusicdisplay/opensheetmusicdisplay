@@ -36,6 +36,7 @@ export abstract class StaffLine extends GraphicalObject {
     private staffHeight: number;
     private topLineOffset: number;
     private bottomLineOffset: number;
+    private scale: number;
 
     // For displaying Slurs
     protected graphicalSlurs: GraphicalSlur[] = [];
@@ -50,8 +51,24 @@ export abstract class StaffLine extends GraphicalObject {
         this.staffHeight = this.parentMusicSystem.rules.StaffHeight;
         this.topLineOffset = 0;
         this.bottomLineOffset = 4;
+        this.scale = parentStaff.getEffectiveScale(this.parentMusicSystem.rules);
 
         this.calculateStaffLineOffsets();
+        if (this.scale !== 1) {
+            this.staffHeight *= this.scale;
+            this.topLineOffset *= this.scale;
+            this.bottomLineOffset *= this.scale;
+        }
+    }
+
+    /** The rules' staff height at this staffline's scale (not the TAB height). */
+    public get RulesStaffHeight(): number {
+        return this.parentMusicSystem.rules.StaffHeight * this.Scale;
+    }
+
+    /** The staffline's scale (1 = 100%), see Staff.Scale. StaffHeight, TopLineOffset and BottomLineOffset include it. */
+    public get Scale(): number {
+        return this.scale;
     }
 
     /**

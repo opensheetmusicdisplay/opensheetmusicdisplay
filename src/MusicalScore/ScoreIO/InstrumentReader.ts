@@ -253,6 +253,15 @@ export class InstrumentReader {
                   staff.StringTuning[line - 1] = step + alter + octave * 12;
                 }
               }
+              const staffSizeNode: IXmlElement = staffDetailsNode.element("staff-size");
+              if (staffSizeNode && staff) {
+                // MusicXML 4.0: the scaling attribute is the notation size, the value the line distance. Before 4.0 the value is both.
+                const staffSize: number = this.readPositiveNumber(staffSizeNode.attribute("scaling")?.value) ??
+                  this.readPositiveNumber(staffSizeNode.value);
+                if (staffSize !== undefined) {
+                  staff.StaffSizeXML = staffSize;
+                }
+              }
               const staffLinesNode: IXmlElement = staffDetailsNode.element("staff-lines");
               if (staffLinesNode) {
                 const staffLines: number = parseInt(staffLinesNode.value, 10);
@@ -1879,6 +1888,16 @@ export class InstrumentReader {
         );
       }
     }
+  }
+
+  /** Reads a positive xs:decimal, else undefined. Number() alone would also accept forms like 0x50, 1e2 or Infinity. */
+  private readPositiveNumber(value: string): number | undefined {
+    const trimmed: string = value?.trim();
+    if (trimmed === undefined || !/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(trimmed)) {
+      return undefined;
+    }
+    const parsed: number = Number(trimmed);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
   }
 
   private getNoteStaff(xmlNode: IXmlElement): number {
