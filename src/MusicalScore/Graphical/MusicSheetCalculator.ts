@@ -4506,7 +4506,7 @@ export abstract class MusicSheetCalculator {
                 placement === PlacementEnum.Above ? TextAlignmentEnum.CenterBottom : TextAlignmentEnum.CenterTop;
             const label: Label = new Label(fingering.value, alignment);
             const gLabel: GraphicalLabel = new GraphicalLabel(
-                label, this.rules.FingeringTextSize, label.textAlignment, this.rules, line.PositionAndShape);
+                label, this.rules.FingeringTextSize * line.Scale, label.textAlignment, this.rules, line.PositionAndShape);
             gLabel.SVGClass = "osmd-fingering";
             if (fingering.fontFamily) {
                 label.fontFamily = fingering.fontFamily;
@@ -4538,7 +4538,7 @@ export abstract class MusicSheetCalculator {
             if (placement === PlacementEnum.Above) {
                 yShift *= -1;
             }
-            gLabel.PositionAndShape.RelativePosition.y += skybottomFurthest + yShift;
+            gLabel.PositionAndShape.RelativePosition.y += skybottomFurthest + yShift * line.Scale;
             gLabel.PositionAndShape.RelativePosition.x = positionX;
             gLabel.PositionAndShape.calculateBoundingBox();
             gLabel.sourceNote = fingering.sourceNote;

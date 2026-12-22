@@ -41,6 +41,7 @@ import { GraphicalTie } from "../GraphicalTie";
 import { Note } from "../../VoiceData/Note";
 import { TabNote } from "../../VoiceData/TabNote";
 import { CollectionUtil } from "../../../Util/CollectionUtil";
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
 
 // type StemmableNote = VF.StemmableNote;
 
@@ -119,6 +120,59 @@ export class VexFlowMeasure extends GraphicalMeasure {
         return this.MeasureRepeat !== undefined;
     }
 
+    /** Scales a clef, key or time signature of the stave by getStaffScale(). VexFlow draws them in a fixed size. */
+    protected scaleStaveModifier(modifier: any): void {
+        const scale: number = this.getStaffScale(this.rules);
+        if (scale === 1 || !modifier) {
+            return;
+        }
+        if (modifier.osmdModifiersScaled) {
+            // Stave.setClef() on an existing clef (addClefAtEnd() over an invisible end clef) calls Clef.setType(), which
+            //   creates the glyphs again in full size, but keeps the scaled width and padding.
+            if (modifier instanceof VF.Clef && (modifier as any).glyph !== (modifier as any).osmdScaledGlyph) {
+                this.scaleClefGlyphs(modifier, scale);
+            }
+            return;
+        }
+        modifier.osmdModifiersScaled = true;
+        if (modifier instanceof VF.Clef || modifier instanceof VF.KeySignature || modifier instanceof VF.TimeSignature) {
+            // the space before it. Only this staff's modifiers move: Stave.formatBegModifiers() aligns the note starts.
+            (modifier as any).padding *= scale;
+        }
+        if (modifier instanceof VF.Clef) {
+            this.scaleClefGlyphs(modifier, scale);
+            (modifier as any).setWidth(modifier.getWidth() * scale);
+        } else if (modifier instanceof VF.KeySignature) {
+            (modifier as any).glyphFontScale *= scale; // the glyphs are created when it's formatted
+        } else if (modifier instanceof VF.TimeSignature) {
+            const timeSig: any = modifier;
+            timeSig.point *= scale;
+            timeSig.setTimeSig(timeSig.timeSpec);
+            timeSig.setWidth(timeSig.timeSig.glyph.getMetrics().width);
+        }
+    }
+
+    /** Scales the glyph and the annotation (e.g. the 8 of an octave clef) of a clef, see scaleStaveModifier(). */
+    private scaleClefGlyphs(clef: any, scale: number): void {
+        VexFlowStaffScale.scaleClefGlyph(clef, scale);
+        if (clef.attachment) {
+            clef.attachment.setPoint(clef.annotation.point * scale);
+            clef.attachment.reset();
+            clef.attachment.setXShift(clef.annotation.x_shift * scale);
+        }
+        clef.osmdScaledGlyph = clef.glyph;
+    }
+
+    /** Scales all modifiers of the stave, see scaleStaveModifier(). */
+    protected scaleStaveModifiers(): void {
+        if (this.getStaffScale(this.rules) === 1) {
+            return;
+        }
+        for (const modifier of this.stave.getModifiers()) {
+            this.scaleStaveModifier(modifier);
+        }
+    }
+
     // Sets the absolute coordinates of the VFStave on the canvas
     public setAbsoluteCoordinates(x: number, y: number): void {
         this.stave.setX(x).setY(y);
@@ -136,11 +190,14 @@ export class VexFlowMeasure extends GraphicalMeasure {
 
         // TODO save beginning and end bar type, set these again after new stave.
 
+        const staffScale: number = this.getStaffScale(this.rules);
         this.stave = new VF.Stave(0, 0, 0, {
             fill_style: this.rules.StaffLineColor,
             space_above_staff_ln: 0,
-            space_below_staff_ln: 0
-        });
+            space_below_staff_ln: 0,
+            spacing_between_lines_px: unitInPixels * staffScale, // VexFlow's default 10 at scale 1
+            staff_scale: staffScale, // see Stave.getStaffScale() in the VexFlow patch
+        } as any);
         if (this.InitiallyActiveClef) {
             (this.stave as any).clef = VexFlowConverter.Clef(this.InitiallyActiveClef).type;
             // Vexflow sets stave.clef to treble by default. It needs this info e.g. for key signature accidentals on new key sig
@@ -1246,6 +1303,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
                         if (crossStaffNotes) {
                             beamedNotes.push(...crossStaffNotes);
                             const vfBeam: VF.Beam = new VF.Beam(crossStaffNotes, false);
+                            this.scaleBeam(vfBeam, this.getCrossStaffBeamScale(psBeam));
                             if (psBeam.SecondaryBreakIndices?.length > 0) {
                                 vfBeam.breakSecondaryAt(psBeam.SecondaryBreakIndices);
                             }
@@ -1288,13 +1346,15 @@ export class VexFlowMeasure extends GraphicalMeasure {
                     }
                     if (notes.length > 1) {
                         const vfBeam: VF.Beam = new VF.Beam(notes, autoStemBeam);
+                        this.scaleBeam(vfBeam);
                         if (psBeam.SecondaryBreakIndices?.length > 0) {
                             vfBeam.breakSecondaryAt(psBeam.SecondaryBreakIndices);
                         }
                         if (isGraceBeam) {
                             // smaller beam, as in Vexflow.GraceNoteGroup.beamNotes()
-                            (<any>vfBeam).render_options.beam_width = 3;
-                            (<any>vfBeam).render_options.partial_beam_length = 4;
+                            const staffScale: number = this.getStaffScale(this.rules);
+                            (<any>vfBeam).render_options.beam_width = 3 * staffScale;
+                            (<any>vfBeam).render_options.partial_beam_length = 4 * staffScale;
                         }
                         // the color of the stems (ColorBeams), e.g. the noteheads' color with ColorStemsLikeNoteheads: set by
                         //   VexFlowVoiceEntry.color() earlier in this render, before formatMeasures() calls this
@@ -1314,11 +1374,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
                             voiceEntries.every((entry: VexFlowVoiceEntry): boolean => entry.drawsOnlyHiddenNotes())) {
                             vfBeam.setStyle({ fillStyle: hiddenNotesColor, strokeStyle: hiddenNotesColor });
                         }
-                        if (this.rules.FlatBeams) {
-                            (<any>vfBeam).render_options.flat_beams = true;
-                            (<any>vfBeam).render_options.flat_beam_offset = this.rules.FlatBeamOffset;
-                            (<any>vfBeam).render_options.flat_beam_offset_per_beam = this.rules.FlatBeamOffsetPerBeam;
-                        }
+                        this.applyFlatBeams(vfBeam);
                         this.applyLedgerLineEngravingRule(vfBeam);
                         vfbeams.push(vfBeam);
                     } else {
@@ -1367,6 +1423,11 @@ export class VexFlowMeasure extends GraphicalMeasure {
             }
         }
         return notes.length >= 2 ? notes : undefined;
+    }
+
+    /** The largest staff scale of a cross-staff beam's notes, so that a beam to a small staff keeps the normal thickness. */
+    private getCrossStaffBeamScale(beam: Beam): number {
+        return Math.max(...beam.Notes.map((note: Note): number => note.ParentStaff.getEffectiveScale(this.rules)));
     }
 
     /** Whether the notes have stems pointing both ways, e.g. down from the upper staff and up from the lower one. */
@@ -1634,11 +1695,8 @@ export class VexFlowMeasure extends GraphicalMeasure {
         /** Creates a beam for the notes of one tuplet. */
         const beamTupletNotes: (tupletNotes: LinkedNote[]) => void = (tupletNotes: LinkedNote[]): void => {
             const vfBeam: VF.Beam = new VF.Beam(tupletNotes.map(tupletNote => tupletNote.vfStaveNote), true);
-            if (this.rules.FlatBeams) {
-                (<any>vfBeam).render_options.flat_beams = true;
-                (<any>vfBeam).render_options.flat_beam_offset = this.rules.FlatBeamOffset;
-                (<any>vfBeam).render_options.flat_beam_offset_per_beam = this.rules.FlatBeamOffsetPerBeam;
-            }
+            this.scaleBeam(vfBeam);
+            this.applyFlatBeams(vfBeam);
             this.applyLedgerLineEngravingRule(vfBeam);
             this.autoTupletVfBeams.push(vfBeam);
 
@@ -1780,11 +1838,8 @@ export class VexFlowMeasure extends GraphicalMeasure {
             const beamVFNotes: StaveNote[] = autoBeam.notes.map(linkedNote => linkedNote.vfStaveNote);
             const newBeams: VF.Beam[] = VF.Beam.generateBeams(beamVFNotes, generateBeamOptions);
             for (const vfBeam of newBeams) {
-                if (this.rules.FlatBeams) {
-                    (<any>vfBeam).render_options.flat_beams = true;
-                    (<any>vfBeam).render_options.flat_beam_offset = this.rules.FlatBeamOffset;
-                    (<any>vfBeam).render_options.flat_beam_offset_per_beam = this.rules.FlatBeamOffsetPerBeam;
-                }
+                this.scaleBeam(vfBeam);
+                this.applyFlatBeams(vfBeam);
                 this.applyLedgerLineEngravingRule(vfBeam);
                 this.autoVfBeams.push(vfBeam);
             }
@@ -1828,6 +1883,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
      */
     private applyLedgerLineEngravingRule(vfBeam: VF.Beam): void {
         const rules: EngravingRules = this.rules;
+        const staffScale: number = this.getStaffScale(this.rules);
         const patchSlope: any = (originalMethod: any): any => {
             return function(this: any): void {
                 if (originalMethod) {
@@ -1871,9 +1927,9 @@ export class VexFlowMeasure extends GraphicalMeasure {
                 let dx: number = lastStemX - firstStemX;
                 if (dx === 0) { dx = 1; }
 
-                const MIN_STEM_HEIGHT: number = 28; // ~2.8 staff spaces minimum stem length
+                const MIN_STEM_HEIGHT: number = 28 * staffScale; // ~2.8 staff spaces minimum stem length
                 const staffCenterY: number = stave.getYForLine(2); // Y=20 (3rd/middle line of staff)
-                const SLANT_AMOUNT: number = 6.0; // 0.6 staff space slant toward extreme note
+                const SLANT_AMOUNT: number = 6.0 * staffScale; // 0.6 staff space slant toward extreme note
                 const getNoteY: (ys: number[]) => number = (ys: number[]) => isDown ? Math.max(...ys) : Math.min(...ys);
 
                 const firstNoteY: number = getNoteY(this.notes[0].getYs());
@@ -2056,7 +2112,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
                     if (graceNotes.length > 1) {
                         xMargin /= 3; // prevent overlap. multiple grace notes end up closer to the main note.
                     }
-                    (graceNoteGroup as any).spacing = xMargin * 10;
+                    (graceNoteGroup as any).spacing = xMargin * 10 * this.getStaffScale(this.rules);
                     ((gve as VexFlowVoiceEntry).vfStaveNote as StaveNote).addModifier(0, graceNoteGroup);
                     graceGVoiceEntriesBefore = [];
                 }
@@ -2178,7 +2234,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
                         (vfse.vfClefBefore as any).setStyle({ fillStyle: clefColor, strokeStyle: clefColor });
                     }
                     // add clef as NoteSubGroup so that we get modifier layouting
-                    const clefModifier: NoteSubGroup = new NoteSubGroup( [vfse.vfClefBefore] );
+                    const clefModifier: NoteSubGroup = this.createInStaffSubGroup([vfse.vfClefBefore]);
                     const vfStaveNote: any = vexFlowVoiceEntry.vfStaveNote;
                     if (vfStaveNote && typeof vfStaveNote.addModifier === "function") {
                         vfStaveNote.addModifier(0, clefModifier);
@@ -2223,6 +2279,48 @@ export class VexFlowMeasure extends GraphicalMeasure {
         }
         this.createArticulations();
         this.createOrnaments();
+        this.scaleNoteModifiers();
+    }
+
+    /** Scales a beam's thickness and partial beam length by the scale, by default getStaffScale(). */
+    private scaleBeam(vfBeam: VF.Beam, scale: number = this.getStaffScale(this.rules)): void {
+        if (scale !== 1) {
+            (vfBeam as any).render_options.beam_width *= scale;
+            (vfBeam as any).render_options.partial_beam_length *= scale;
+            (vfBeam as any).render_options.stemlet_extension *= scale;
+        }
+    }
+
+    /** Makes a beam flat with EngravingRules.FlatBeams, its offsets scaled by getStaffScale(). */
+    private applyFlatBeams(vfBeam: VF.Beam): void {
+        if (!this.rules.FlatBeams) {
+            return;
+        }
+        const scale: number = this.getStaffScale(this.rules);
+        const renderOptions: any = (vfBeam as any).render_options;
+        renderOptions.flat_beams = true;
+        renderOptions.flat_beam_offset = this.rules.FlatBeamOffset * scale;
+        renderOptions.flat_beam_offset_per_beam = this.rules.FlatBeamOffsetPerBeam * scale;
+        // used when VexFlow calculates the offset itself (offsets <= 0)
+        renderOptions.min_flat_beam_offset *= scale;
+    }
+
+    /** Scales the modifiers of this measure's notes by getStaffScale(). */
+    private scaleNoteModifiers(): void {
+        const scale: number = this.getStaffScale(this.rules);
+        if (scale === 1) {
+            return;
+        }
+        for (const gse of this.staffEntries) {
+            for (const gve of gse.graphicalVoiceEntries as VexFlowVoiceEntry[]) {
+                VexFlowConverter.scaleNoteModifiers(gve.vfStaveNote as VF.StemmableNote, scale);
+            }
+        }
+    }
+
+    /** Creates a group of clef and key changes before a note, its padding scaled with the staff. */
+    private createInStaffSubGroup(instructions: VF.Note[]): NoteSubGroup {
+        return VexFlowStaffScale.createNoteSubGroup(instructions, this.getStaffScale(this.rules));
     }
 
     /** Share modifier spacing with the note's accidentals, and keep clef/key order explicit. */
@@ -2240,7 +2338,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
             const color: string = this.rules.DefaultColorMusic || "#000000";
             (entry.vfClefBefore as any).setStyle({fillStyle: color, strokeStyle: color});
         }
-        note.addModifier(0, new NoteSubGroup(instructions));
+        note.addModifier(0, this.createInStaffSubGroup(instructions));
         for (const key of keys) {
             key.attachedToNote = true;
         }
@@ -2264,7 +2362,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
             const duration: Fraction = Fraction.minus(end, entry.sourceStaffEntry.Timestamp);
             const keys: VF.KeySigNote[] = entry.vfKeys.filter((key: VexFlowKeySignatureNote): boolean => !key.attachedToNote);
             const instructions: VF.Note[] = entry.vfClefBefore ? [entry.vfClefBefore, ...keys] : keys;
-            const carrier: VF.GhostNote = VexFlowKeySignatureNote.createCarrier(instructions, this.stave);
+            const carrier: VF.GhostNote = VexFlowKeySignatureNote.createCarrier(instructions, this.stave, this.getStaffScale(this.rules));
             entry.vfInStaffInstructionNote = carrier;
             const vfTicks: VF.Fraction = carrier.getTicks();
             vfTicks.numerator = duration.GetExpandedNumerator() * VF.RESOLUTION;
@@ -2370,6 +2468,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
      */
     protected createFingerings(voiceEntry: GraphicalVoiceEntry): void {
         const vexFlowVoiceEntry: VexFlowVoiceEntry = voiceEntry as VexFlowVoiceEntry;
+        const staffScale: number = this.getStaffScale(this.rules);
         let numberOfFingerings: number = 0;
         // count total number of fingerings
         for (const note of voiceEntry.notes) {
@@ -2420,17 +2519,17 @@ export class VexFlowMeasure extends GraphicalMeasure {
             if (fingering.placement !== PlacementEnum.NotYetDefined) {
                 fingeringPosition = fingering.placement;
             }
-            let offsetX: number = this.rules.FingeringOffsetX;
+            let offsetX: number = this.rules.FingeringOffsetX * staffScale;
             let modifierPosition: number; // VF.Stavemodifier.Position
             switch (fingeringPosition) {
                 default:
                 case PlacementEnum.Left:
                     modifierPosition = VF.StaveModifier.Position.LEFT;
-                    offsetX -= note.baseFingeringXOffset * unitInPixels;
+                    offsetX -= note.baseFingeringXOffset * unitInPixels * staffScale;
                     break;
                 case PlacementEnum.Right:
                     modifierPosition = VF.StaveModifier.Position.RIGHT;
-                    offsetX += note.baseFingeringXOffset * unitInPixels;
+                    offsetX += note.baseFingeringXOffset * unitInPixels * staffScale;
                     break;
                 case PlacementEnum.Above:
                     modifierPosition = VF.StaveModifier.Position.ABOVE;
@@ -2462,7 +2561,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
                 if (this.rules.FingeringInsideStafflines && numberOfFingerings > 1) { // y-shift for single fingering is ok
                     // experimental, bounding boxes wrong for fretFinger above/below, better would be creating Labels
                     // set y-shift. vexflow fretfinger simply places directly above/below note
-                    const perFingeringShift: number = fretFinger.getWidth() / 2;
+                    const perFingeringShift: number = fretFinger.getWidth() / 2 * staffScale;
                     const shiftCount: number = numberOfFingerings * 2.5;
                     fretFinger.setOffsetY(offsetYSign * (ordering + shiftCount) * perFingeringShift);
                 } else if (!this.rules.FingeringInsideStafflines) { // use StringNumber for placement above/below stafflines
@@ -2470,7 +2569,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
                     VexFlowConverter.setVexFlowTextFontFamily((stringNumber as any).font, this.rules);
                     stringNumber.radius = 0; // hack to remove the circle around the number
                     stringNumber.setPosition(modifierPosition);
-                    stringNumber.setOffsetY(offsetYSign * ordering * stringNumber.getWidth() * 2 / 3);
+                    stringNumber.setOffsetY(offsetYSign * ordering * stringNumber.getWidth() * 2 / 3 * staffScale);
                     // Vexflow made a mess with the addModifier signature that changes through each class so we just cast to any :(
                     vexFlowVoiceEntry.vfStaveNote.addModifier((fingeringIndex as any), (stringNumber as any));
                     continue;
@@ -2487,6 +2586,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
 
     protected createStringNumber(voiceEntry: GraphicalVoiceEntry): void {
         const vexFlowVoiceEntry: VexFlowVoiceEntry = voiceEntry as VexFlowVoiceEntry;
+        const staffScale: number = this.getStaffScale(this.rules);
         voiceEntry.notes.forEach((note, stringIndex) => {
             const stringInstruction: TechnicalInstruction = note.sourceNote.StringInstruction;
             if (stringInstruction) {
@@ -2520,13 +2620,13 @@ export class VexFlowMeasure extends GraphicalMeasure {
                 // disambiguation from fingerings since we use Roman
                 // Numerals for RenderStringNumbersClassical
                 vfStringNumber.radius = 0;
-                const offsetY: number = -this.rules.StringNumberOffsetY;
+                const offsetY: number = -this.rules.StringNumberOffsetY * staffScale;
                 // if (note.sourceNote.halfTone < 50) { // place string number a little higher for notes with ledger lines below staff
                 //     // TODO also check for treble clef (adjust for viola, cello, etc)
                 //     offsetY += 10;
                 // }
                 if (voiceEntry.notes.length > 1 || voiceEntry.parentStaffEntry.graphicalVoiceEntries.length > 1) {
-                    vfStringNumber.setOffsetX(note.baseStringNumberXOffset * 13);
+                    vfStringNumber.setOffsetX(note.baseStringNumberXOffset * 13 * staffScale);
                     vfStringNumber.setPosition(VF.Modifier.Position.RIGHT);
                 } else {
                     vfStringNumber.setPosition(VF.Modifier.Position.ABOVE);
@@ -2565,6 +2665,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
      * space needed by Instructions (in VexFlow: StaveModifiers)
      */
     protected updateInstructionWidth(): void {
+        this.scaleStaveModifiers();
         let vfBeginInstructionsWidth: number = 0;
         let vfEndInstructionsWidth: number = 0;
         const modifiers: VF.StaveModifier[] = this.stave.getModifiers();

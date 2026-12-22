@@ -38,6 +38,7 @@ import { GraphicalMeasure } from "../GraphicalMeasure";
 import { Staff } from "../../VoiceData/Staff";
 import { VexFlowStaffEntry } from "./VexFlowStaffEntry";
 import { CollectionUtil } from "../../../Util/CollectionUtil";
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
 
 /**
  * Helper class, which contains static methods which actually convert
@@ -733,6 +734,13 @@ export class VexFlowConverter {
             vfnoteStruct.glyph_font_scale = VF.DEFAULT_NOTATION_FONT_SCALE * VF.GraceNote.SCALE;
             vfnoteStruct.stroke_px = VF.GraceNote.LEDGER_LINE_OFFSET;
         }
+        // notes on a scaled staff, see Note.getStaffScale() in the VexFlow patch
+        const staffScale: number = gve.parentStaffEntry.parentMeasure.getStaffScale(rules);
+        if (staffScale !== 1) {
+            vfnoteStruct.staff_scale = staffScale;
+            vfnoteStruct.glyph_font_scale = (vfnoteStruct.glyph_font_scale ?? VF.DEFAULT_NOTATION_FONT_SCALE) * staffScale;
+            vfnoteStruct.stroke_px = (vfnoteStruct.stroke_px ?? (VF.StaveNote as any).DEFAULT_LEDGER_LINE_OFFSET) * staffScale;
+        }
 
         if (gve.parentVoiceEntry.IsGrace || gve.notes[0].sourceNote.IsCueNote) {
             vfnote = new VF.GraceNote(vfnoteStruct);
@@ -928,6 +936,10 @@ export class VexFlowConverter {
             }
         }
 
+        // a centred whole rest on a scaled staff, see centredRestScaleShift()
+        if (alignCenter) {
+            xShift -= VexFlowStaffScale.centredRestScaleShift(vfnote);
+        }
         vfnote.x_shift = xShift;
 
         if (gve.parentVoiceEntry.IsGrace && gve.notes[0].sourceNote.NoteBeam) {
@@ -1004,8 +1016,8 @@ export class VexFlowConverter {
             const strokesHeight: number = tremoloBetweenNotes.strokes * rules.TremoloBetweenNotesStrokeThickness +
                 (tremoloBetweenNotes.strokes - 1) * rules.TremoloBetweenNotesStrokeGap;
             // strokes + padding towards notehead and stem tip + half notehead height (the strokes region starts at the notehead's edge):
-            const wantedStemLengthPx: number = (strokesHeight + 2 * rules.TremoloBetweenNotesYPadding + 0.5) * unitInPixels;
-            if (wantedStemLengthPx > (VF.Stem as any).HEIGHT) { // default stem length (35px = 3.5 units)
+            const wantedStemLengthPx: number = (strokesHeight + 2 * rules.TremoloBetweenNotesYPadding + 0.5) * unitInPixels * staffScale;
+            if (wantedStemLengthPx > (VF.Stem as any).HEIGHT * staffScale) { // default stem length (35px = 3.5 units)
                 (vfnote as any).setStemLength(wantedStemLengthPx); // sets vfnote.stemExtensionOverride
                 vfnote.getStem()?.setExtension(vfnote.getStemExtension()); // apply to the already built stem
             }
@@ -1033,6 +1045,60 @@ export class VexFlowConverter {
             vfnote.addDotToAll();
         }
         return vfnote;
+    }
+
+    /** Scales the modifiers of a note on a scaled staff, which VexFlow draws in a fixed size. Call once, after all are added. */
+    public static scaleNoteModifiers(vfnote: VF.StemmableNote, scale: number): void {
+        if (scale === 1 || !vfnote || (vfnote as any).osmdModifiersScaled) {
+            return;
+        }
+        (vfnote as any).osmdModifiersScaled = true;
+        for (const modifier of (vfnote as any).modifiers ?? []) {
+            if (modifier instanceof VF.Accidental) {
+                (modifier as any).render_options.font_scale *= scale;
+                (modifier as any).render_options.parenLeftPadding *= scale;
+                (modifier as any).render_options.parenRightPadding *= scale;
+                (modifier as any).reset();
+            } else if (modifier instanceof VF.Dot) {
+                (modifier as any).radius *= scale;
+                modifier.setWidth(modifier.getWidth() * scale);
+            } else if (modifier instanceof VF.Articulation) {
+                const articulation: any = modifier;
+                articulation.render_options.font_scale *= scale;
+                articulation.glyph = new VF.Glyph(articulation.articulation.code, articulation.render_options.font_scale);
+                articulation.setWidth(articulation.glyph.getMetrics().width);
+            } else if (modifier instanceof VF.Ornament) {
+                const ornament: any = modifier;
+                ornament.render_options.font_scale *= scale;
+                ornament.glyph = new VF.Glyph(ornament.ornament.code, ornament.render_options.font_scale);
+                ornament.glyph.setOrigin(0.5, 1.0);
+                // keep the width at 0, VexFlow never sets it. The glyph's width would change the layout.
+                ornament.render_options.accidentalSpacing *= scale;
+                ornament.render_options.accidentalUpperPadding *= scale;
+                ornament.render_options.accidentalLowerPadding *= scale;
+                if (ornament.accidentalUpperCode) {
+                    ornament.setUpperAccidental(ornament.accidentalUpperCode);
+                }
+                if (ornament.accidentalLowerCode) {
+                    ornament.setLowerAccidental(ornament.accidentalLowerCode);
+                }
+            } else {
+                // texts and glyphs of the other modifiers: fingerings, string numbers, annotations, strokes, tremolos
+                const other: any = modifier;
+                if (other.font?.size) {
+                    other.font = { ...other.font, size: other.font.size * scale };
+                }
+                if (other.render_options?.font_scale) {
+                    other.render_options.font_scale *= scale;
+                }
+                if (typeof other.radius === "number") {
+                    other.radius *= scale; // string number circles
+                }
+                if (other.getWidth?.() > 0 && !(other instanceof VF.GraceNoteGroup) && !(other instanceof VF.NoteSubGroup)) {
+                    other.setWidth(other.getWidth() * scale);
+                }
+            }
+        }
     }
 
     public static generateArticulations(vfnote: VF.StemmableNote, gNote: GraphicalNote,
