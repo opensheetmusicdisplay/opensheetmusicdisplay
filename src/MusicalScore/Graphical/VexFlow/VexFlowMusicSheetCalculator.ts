@@ -28,6 +28,7 @@ import { Articulation } from "../../VoiceData/Articulation";
 import { Tuplet } from "../../VoiceData/Tuplet";
 import { IVerticalMeasureFormat, VexFlowMeasure } from "./VexFlowMeasure";
 import { VexFlowTextMeasurer } from "./VexFlowTextMeasurer";
+import { VexFlowMusicSystem } from "./VexFlowMusicSystem";
 import Vex from "vexflow";
 import VF = Vex.Flow;
 import { log } from "../../../Common/Logging";
@@ -114,6 +115,8 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
   private metronomePlacements: IMetronomePlacement[] = [];
   /** The largest visible staff scale, at least 1, see VexFlowMeasure.RepeatLayoutScale. Set at the start of each layout. */
   private repeatLayoutScale: number = 1;
+  /** Whether a visible staff has a scale other than 1 in this layout, see VexFlowMusicSystem.alignNoteStarts(). */
+  private hasScaledStaff: boolean = false;
 
   constructor(rules: EngravingRules) {
     super();
@@ -169,7 +172,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     }
   }
 
-  /** Sets repeatLayoutScale for this layout. */
+  /** Sets repeatLayoutScale and hasScaledStaff for this layout. */
   private updateStaffScaleSummary(): void {
     this.repeatLayoutScale = 1;
     for (const staff of this.graphicalMusicSheet.ParentMusicSheet.Staves) {
@@ -177,9 +180,16 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         this.repeatLayoutScale = Math.max(this.repeatLayoutScale, staff.getEffectiveScale(this.rules));
       }
     }
+    // the same test as MusicSystemBuilder's, which reserved the room for the aligned note starts
+    this.hasScaledStaff = this.graphicalMusicSheet.ParentMusicSheet.hasScaledVisibleStaff(this.rules);
   }
 
   protected formatMeasures(): void {
+    if (this.hasScaledStaff) {
+      for (const system of this.musicSystems) {
+        (system as VexFlowMusicSystem).alignNoteStarts();
+      }
+    }
     // let totalFinalizeBeamsTime: number = 0;
     this.formatMeasuresFormats = new Map<SourceMeasure, IVerticalMeasureFormat>();
     for (const verticalMeasureList of this.graphicalMusicSheet.MeasureList) {

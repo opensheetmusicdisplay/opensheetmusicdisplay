@@ -2694,6 +2694,15 @@ export class VexFlowMeasure extends GraphicalMeasure {
         this.connectors.push(connector);
     }
 
+    /** Moves this measure's begin repeat connectors to x, relative to their staves (see VexFlowMusicSystem.alignNoteStarts()). */
+    public setRepeatBeginConnectorsX(x: number): void {
+        for (const connector of this.connectors) {
+            if ((connector as any).type === VF.StaveConnector.type.BOLD_DOUBLE_LEFT) {
+                connector.setXShift(x);
+            }
+        }
+    }
+
     /**
      * Return the VexFlow Stave corresponding to this graphicalMeasure
      * @returns {VF.Stave}
