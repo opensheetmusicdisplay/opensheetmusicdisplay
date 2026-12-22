@@ -78,7 +78,7 @@ export class TimeSignature extends StaveModifier {
       return {
         line,
         num: false,
-        glyph: new Glyph(code, point),
+        glyph: new Glyph(code, point * (this.point || 40) / 40), // VexFlowPatch: scales with this.point (OSMD's Staff.Scale)
       };
     }
 
@@ -170,6 +170,7 @@ export class TimeSignature extends StaveModifier {
   }
 
   setTimeSig(timeSpec) {
+    this.timeSpec = timeSpec; // VexFlowPatch: kept to parse it again in another size (OSMD's staff scale)
     this.timeSig = this.parseTimeSpec(timeSpec);
     return this;
   }

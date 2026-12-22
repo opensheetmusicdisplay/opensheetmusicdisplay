@@ -42,6 +42,7 @@ export class NoteSubGroup extends Modifier {
     this.subNotes.forEach(subNote => { subNote.ignore_ticks = false; });
     this.width = 0;
     this.preFormatted = false;
+    this.staff_scale = 1; // VexFlowPatch: see setStaffScale()
 
     this.formatter = new Formatter();
     this.voice = new Voice({
@@ -57,9 +58,17 @@ export class NoteSubGroup extends Modifier {
 
   getCategory() { return NoteSubGroup.CATEGORY; }
 
+  // VexFlowPatch: scales the space around the notes (e.g. a clef change) with the staff
+  setStaffScale(staff_scale) {
+    this.staff_scale = staff_scale || 1;
+    return this;
+  }
+
   preFormat() {
     if (this.preFormatted) return;
 
+    // VexFlowPatch: see setStaffScale()
+    this.formatter.setTickContextPaddingScale(this.staff_scale);
     this.formatter.joinVoices([this.voice]).format([this.voice], 0);
     this.setWidth(this.formatter.getMinTotalWidth());
     this.preFormatted = true;
