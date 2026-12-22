@@ -138,6 +138,13 @@ export class MusicSystemBuilder {
                 // TODO: consider multirest. then the next graphical measure may not exist. but there shouldn't be hidden changes here.
                 nextSourceMeasure = nextGraphicalMeasures[0]?.parentSourceMeasure;
                 if (nextSourceMeasure?.hasBeginInstructions()) {
+                    // Drop the instructions of an earlier look-ahead: a measure that didn't fit is laid out again in the next
+                    //   system and looks ahead at the same measure again, which would get its instructions twice. The reset
+                    //   keeps the clef the look-ahead set (InitiallyActiveClef). It relies on the look-ahead only adding
+                    //   begin instructions.
+                    for (const nextMeasure of nextGraphicalMeasures) {
+                        nextMeasure?.resetLayout();
+                    }
                     nextMeasureBeginInstructionWidth += this.addBeginInstructions(nextGraphicalMeasures, false, false);
                 }
             }
