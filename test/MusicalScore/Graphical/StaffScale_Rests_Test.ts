@@ -2,6 +2,8 @@ import { expect } from "vitest";
 import { StaffScaleFixture } from "../../Util/StaffScaleFixture";
 import { PointF2D } from "../../../src/Common/DataObjects/PointF2D";
 import { GraphicalStaffEntry } from "../../../src/MusicalScore/Graphical/GraphicalStaffEntry";
+import { GraphicalNote } from "../../../src/MusicalScore/Graphical/GraphicalNote";
+import { VexFlowMultiRestMeasure } from "../../../src/MusicalScore/Graphical/VexFlow/VexFlowMultiRestMeasure";
 import { unitInPixels } from "../../../src/MusicalScore/Graphical/VexFlow/VexFlowMusicSheetDrawer";
 
 describe("Staff scale: whole-measure rests", () => {
@@ -38,6 +40,21 @@ describe("Staff scale: whole-measure rests", () => {
                 }
             }
             expect(checked).to.be.greaterThan(0);
+        });
+    }
+    for (const scale of [0.25, 1, 2]) {
+        it(`finds the note and staff entry of a multiple rest measure at the drawn rest's centre at scale ${scale}`, async () => {
+            await fixture.loadScaled("test_multiple_rest_measures_repeat_3_measures.musicxml", [scale]);
+            const measure: VexFlowMultiRestMeasure = fixture.osmd.GraphicSheet.MeasureList.map(measures => measures[0])
+                .find(candidate => candidate instanceof VexFlowMultiRestMeasure) as VexFlowMultiRestMeasure;
+            expect(measure).to.not.equal(undefined);
+            const xs: { left: number, right: number } = measure.multiRestElement.getXs();
+            const centre: PointF2D = new PointF2D((xs.left + xs.right) / 2 / 10,
+                                                  measure.getVFStave().getYForLine(measure.multiRestElement.render_options.line) / 10);
+            const clickedNote: GraphicalNote = fixture.osmd.GraphicSheet.getClickedObjectOfType(centre, GraphicalNote);
+            expect(clickedNote).to.equal(measure.staffEntries[0].graphicalVoiceEntries[0].notes[0]);
+            const clickedEntry: GraphicalStaffEntry = fixture.osmd.GraphicSheet.getClickedObjectOfType(centre, GraphicalStaffEntry);
+            expect(clickedEntry).to.equal(measure.staffEntries[0]);
         });
     }
 });
