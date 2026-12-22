@@ -70,6 +70,9 @@ export class TextBracket extends Element {
       // In the BOTTOM position, the bracket line can extend
       // under the superscript.
       underline_superscript: true,
+
+      // VexFlowPatch: OSMD's Staff.Scale, for the fixed distances in draw(). OSMD scales the font, bracket_height and dash.
+      staff_scale: 1,
     };
   }
 
@@ -105,6 +108,8 @@ export class TextBracket extends Element {
   draw() {
     const ctx = this.context;
     this.setRendered();
+    // VexFlowPatch: see render_options.staff_scale
+    const scale = this.render_options.staff_scale;
 
     let y = 0;
     switch (this.position) {
@@ -140,11 +145,11 @@ export class TextBracket extends Element {
     //   see https://github.com/opensheetmusicdisplay/opensheetmusicdisplay/issues/1482
     //   this only affects JSDOM / the nodeJS script generateImages_browserless.mjs with the SVG option
     if (!(main_width > 0)) { // might be NaN, so Math.Max doesn't work
-      main_width = 10 * this.text.length; // 10 for "8", 20 for "15" (8va/15ma) hardcoded workaround until we have a polyfill, see above
+      main_width = 10 * scale * this.text.length; // 10 for "8", 20 for "15" (8va/15ma) hardcoded workaround until we have a polyfill, see above. VexFlowPatch: scaled
     }
     let main_height = ctx.measureText('M').width;
     if (!(main_height > 0)) {
-      main_height = 20;
+      main_height = 20 * scale; // VexFlowPatch: scaled
     }
 
     // Calculate the y position for the super script
@@ -152,33 +157,36 @@ export class TextBracket extends Element {
 
     // Draw the superscript
     ctx.setFont(this.font.family, this.font.size / 1.4, this.font.weight);
-    ctx.fillText(this.superscript, start.x + main_width + 1, super_y);
+    ctx.fillText(this.superscript, start.x + main_width + 1 * scale, super_y); // VexFlowPatch: scaled
 
     // Determine width and height of the superscript
     let superscript_width = ctx.measureText(this.superscript).width;
     if (!(superscript_width > 0)) {
-      superscript_width = 12;
+      superscript_width = 12 * scale; // VexFlowPatch: scaled
       if (this.superscript.includes("m")) {
-        superscript_width += 5; // "m" wider than "v" or "b"
+        superscript_width += 5 * scale; // "m" wider than "v" or "b". VexFlowPatch: scaled
       }
     }
     let super_height = ctx.measureText('M').width;
     if (!(super_height > 0)) {
-      super_height = 10;
+      super_height = 10 * scale; // VexFlowPatch: scaled
     }
 
     // Setup initial coordinates for the bracket line
     let start_x = start.x;
     let line_y = super_y;
-    let end_x = stop.x + this.stop.getGlyph().getWidth();
+    // VexFlowPatch: the stop note's head has its staff's size. The stop may be VexFlowOctaveShift's zero-width stand-in
+    //   for the measure end, which has no getStaffScale().
+    const stopScale = typeof this.stop.getStaffScale === 'function' ? this.stop.getStaffScale() : 1;
+    let end_x = stop.x + this.stop.getGlyph().getWidth() * stopScale;
 
     // Adjust x and y coordinates based on position
     if (this.position === TextBracket.Positions.TOP) {
-      start_x += main_width + superscript_width + 5;
+      start_x += main_width + superscript_width + 5 * scale; // VexFlowPatch: scaled
       line_y -= super_height / 2.7;
     } else if (this.position === TextBracket.Positions.BOTTOM) {
       line_y += super_height / 2.7;
-      start_x += main_width + 2;
+      start_x += main_width + 2 * scale; // VexFlowPatch: scaled
 
       if (!this.render_options.underline_superscript) {
         start_x += superscript_width;
@@ -187,8 +195,8 @@ export class TextBracket extends Element {
 
     if (this.render_options.dashed) {
       // VexFlowPatch: make sure bracket doesn't go backwards, also causing overlap with text
-      if (end_x < start_x + 5 && this.position === TextBracket.Positions.TOP) {
-        end_x = start_x + 5; 
+      if (end_x < start_x + 5 * scale && this.position === TextBracket.Positions.TOP) { // VexFlowPatch: scaled
+        end_x = start_x + 5 * scale;
       } else if (end_x < start_x + superscript_width && this.position === TextBracket.Positions.BOTTOM) {
         // text bracket bottom (below staff) means it already starts where the superscript starts,
         //   so we need to end at the end of the superscript at minimum
@@ -208,7 +216,7 @@ export class TextBracket extends Element {
         Renderer.drawDashedLine(
           ctx,
           end_x,
-          line_y + (1 * this.position),
+          line_y + (1 * scale * this.position), // VexFlowPatch: scaled
           end_x,
           line_y + bracket_height,
           this.render_options.dash

@@ -97,8 +97,18 @@ export class StaveTie extends Element {
     let cp1 = this.render_options.cp1;
     let cp2 = this.render_options.cp2;
 
-    if (Math.abs(params.last_x_px - params.first_x_px) < 10) {
+    // VexFlowPatch: scale the short tie threshold with the staff
+    const scaleNote = this.first_note || this.last_note;
+    const staffScale = scaleNote ? scaleNote.getStaffScale() : 1;
+    if (Math.abs(params.last_x_px - params.first_x_px) < 10 * staffScale) {
       cp1 = 2; cp2 = 8;
+    }
+    // VexFlowPatch: scale the curve height, not the thickness. The tie fills the area between the curves through cp1 and
+    //   cp2, so scale cp1 and keep cp2 - cp1.
+    if (staffScale !== 1) {
+      const thickness = cp2 - cp1;
+      cp1 *= staffScale;
+      cp2 = cp1 + thickness;
     }
 
     const first_x_shift = this.render_options.first_x_shift;
