@@ -1,3 +1,4 @@
+import { TestUtils } from "../../Util/TestUtils";
 import { expect, vi } from "vitest";
 import Vex from "vexflow";
 import VF = Vex.Flow;
@@ -129,6 +130,15 @@ describe("Staff scale: alignment of the staves", () => {
             }
         });
     }
+
+    it("aligns staves before and after a mid-system staff-size change", async () => {
+        fixture.osmd.EngravingRules.StaffSizeFromXML = true;
+        await fixture.osmd.load(TestUtils.getScore("test_staff_size_change_mid_piece.musicxml"));
+        fixture.osmd.render();
+        const systems: MusicSystem[] = fixture.systems();
+        expect(systems.map(system => system.StaffLines[1].Scale)).to.deep.equal([1, 0.6]);
+        systems.forEach((system, index) => expectAlignedStaves(system, index));
+    });
 
     for (const scales of [[2, 2, 1], [1, 1, 2], [0.5, 1, 1]]) {
         it(`keeps the notes' room after aligned time signatures at scales ${scales.join(", ")}`, async () => {

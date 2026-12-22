@@ -1,5 +1,5 @@
 import { TieTypes } from "../../../Common/Enums";
-import { MusicSheetCalculator } from "../MusicSheetCalculator";
+import { IMeasureWidthCarryState, MusicSheetCalculator } from "../MusicSheetCalculator";
 import { VexFlowGraphicalSymbolFactory } from "./VexFlowGraphicalSymbolFactory";
 import { GraphicalMeasure } from "../GraphicalMeasure";
 import { VexFlowMeasureRepeat } from "./VexFlowMeasureRepeat";
@@ -166,22 +166,42 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       for (const graphicalMeasure of graphicalMeasures) {
         if (graphicalMeasure) {
           (<VexFlowMeasure>graphicalMeasure).RepeatLayoutScale = this.repeatLayoutScale;
+          if (graphicalMeasure.StaffScaleAlternative) {
+            (<VexFlowMeasure>graphicalMeasure.StaffScaleAlternative).RepeatLayoutScale = this.repeatLayoutScale;
+          }
         }
         (<VexFlowMeasure>graphicalMeasure)?.clean();
+        (<VexFlowMeasure>graphicalMeasure?.StaffScaleAlternative)?.clean();
       }
     }
   }
 
-  /** Sets repeatLayoutScale and hasScaledStaff for this layout. */
+  /** Sets repeatLayoutScale and hasScaledStaff for this layout. Score-wide, not per system: with a <staff-size> change, a
+   *  system with every staff at scale 1 still gets the room for scaled staves. That is safe, only less compact.
+   */
   private updateStaffScaleSummary(): void {
     this.repeatLayoutScale = 1;
     for (const staff of this.graphicalMusicSheet.ParentMusicSheet.Staves) {
       if (staff.isVisible()) {
-        this.repeatLayoutScale = Math.max(this.repeatLayoutScale, staff.getEffectiveScale(this.rules));
+        this.repeatLayoutScale = Math.max(this.repeatLayoutScale, ...staff.getEffectiveScales(this.rules));
       }
     }
     // the same test as MusicSystemBuilder's, which reserved the room for the aligned note starts
     this.hasScaledStaff = this.graphicalMusicSheet.ParentMusicSheet.hasScaledVisibleStaff(this.rules);
+  }
+
+  /** The lyric and chord symbol overflows that calculateMeasureWidthFromStaffEntries() carries to the next measure. */
+  protected saveMeasureWidthCarryState(): IMeasureWidthCarryState {
+    const copy: (map: Map<Staff, number[]>) => Map<Staff, number[]> = (map: Map<Staff, number[]>): Map<Staff, number[]> =>
+      new Map(Array.from(map.entries()).map(([key, value]): [Staff, number[]] => [key, value.slice()]));
+    return { lyrics: copy(this.previousLyricOverflowsByStaff), chords: copy(this.previousChordOverflowsByStaff) };
+  }
+
+  protected restoreMeasureWidthCarryState(state: IMeasureWidthCarryState): void {
+    this.previousLyricOverflowsByStaff.clear();
+    state.lyrics.forEach((value: number[], key: Staff) => this.previousLyricOverflowsByStaff.set(key, value));
+    this.previousChordOverflowsByStaff.clear();
+    state.chords.forEach((value: number[], key: Staff) => this.previousChordOverflowsByStaff.set(key, value));
   }
 
   protected formatMeasures(): void {

@@ -54,8 +54,8 @@ export interface IVerticalMeasureFormat {
 }
 
 export class VexFlowMeasure extends GraphicalMeasure {
-    constructor(staff: Staff, sourceMeasure?: SourceMeasure, staffLine?: StaffLine) {
-        super(staff, sourceMeasure, staffLine);
+    constructor(staff: Staff, sourceMeasure?: SourceMeasure, staffLine?: StaffLine, staffScale?: number) {
+        super(staff, sourceMeasure, staffLine, staffScale);
         this.minimumStaffEntriesWidth = -1;
 
         /*
@@ -1462,9 +1462,12 @@ export class VexFlowMeasure extends GraphicalMeasure {
         return notes.length >= 2 ? notes : undefined;
     }
 
-    /** The largest staff scale of a cross-staff beam's notes, so that a beam to a small staff keeps the normal thickness. */
+    /** The largest staff scale of a cross-staff beam's notes, so that a beam to a small staff keeps the normal thickness.
+     *  Each note's scale is that of its drawn measure, which can be a staff scale variant.
+     */
     private getCrossStaffBeamScale(beam: Beam): number {
-        return Math.max(...beam.Notes.map((note: Note): number => note.ParentStaff.getEffectiveScale(this.rules)));
+        return Math.max(...beam.Notes.map((note: Note): number =>
+            this.rules.GNote(note)?.parentVoiceEntry?.parentStaffEntry?.parentMeasure?.getStaffScale(this.rules) ?? 1));
     }
 
     /** Whether the notes have stems pointing both ways, e.g. down from the upper staff and up from the lower one. */

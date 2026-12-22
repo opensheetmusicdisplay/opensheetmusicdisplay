@@ -106,6 +106,9 @@ export class EngravingRules {
      */
     public MaxStaffLines: number;
     /** Whether to draw a staff in the size from `<staff-details><staff-size>` (e.g. 60 for an ossia). Default false.
+     *  Each system uses the size at its first measure. A change waits for a natural break. It forces one with FixedMeasureWidth,
+     *  for a second change in a system when no size fits the system, after 16 measures including the changed measure,
+     *  and at multiple rest measures (XML or generated).
      *  Staff.Scale takes precedence. */
     public StaffSizeFromXML: boolean;
     /** The smallest staff scale (Staff.Scale, StaffSizeFromXML). Default 0.25. A value <= 0, NaN or infinite counts as unset. */
@@ -437,7 +440,8 @@ export class EngravingRules {
     /** Use the same measure width for all measures (experimental).
      *  Note that this will use the largest width of all measures,
      *  as Vexflow will mess up the layout with overlays if using less than minimum width.
-     *  See formatter.preCalculateMinTotalWidth()
+     *  With StaffSizeFromXML, a staff size change starts a new system.
+     *  See formatter.preCalculateMinTotalWidth().
      */
     public FixedMeasureWidth: boolean;
     /** Use a fixed width for all measures (experimental).
@@ -1329,6 +1333,11 @@ export class EngravingRules {
         note.NoteToGraphicalNoteObjectId = this.NoteToGraphicalNoteMapObjectCount;
         this.NoteToGraphicalNoteMap.setValue(note.NoteToGraphicalNoteObjectId, graphicalNote);
         this.NoteToGraphicalNoteMapObjectCount++;
+    }
+
+    /** Replaces a graphical note without allocating a new note-map id. @internal */
+    public replaceGraphicalNoteInNoteMap(note: Note, graphicalNote: GraphicalNote): void {
+        this.NoteToGraphicalNoteMap.setValue(note.NoteToGraphicalNoteObjectId, graphicalNote);
     }
 
     /** Returns the GraphicalNote corresponding to (its) note. Also used by Cursor.GNotesUnderCursor().

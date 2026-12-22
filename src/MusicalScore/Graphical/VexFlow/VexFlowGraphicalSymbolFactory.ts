@@ -54,8 +54,8 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
      * @param parentStaff
      * @returns {VexFlowStaffLine}
      */
-    public createStaffLine(parentSystem: MusicSystem, parentStaff: Staff): StaffLine {
-        return new VexFlowStaffLine(parentSystem, parentStaff);
+    public createStaffLine(parentSystem: MusicSystem, parentStaff: Staff, scale?: number): StaffLine {
+        return new VexFlowStaffLine(parentSystem, parentStaff, scale);
     }
 
     /**
@@ -64,8 +64,9 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
      * @param staff
      * @returns {VexFlowMeasure}
      */
-    public createGraphicalMeasure(sourceMeasure: SourceMeasure, staff: Staff, isTabMeasure: boolean = false): GraphicalMeasure {
-        return new VexFlowMeasure(staff, sourceMeasure, undefined);
+    public createGraphicalMeasure(sourceMeasure: SourceMeasure, staff: Staff, isTabMeasure: boolean = false,
+                                  staffScale: number = undefined): GraphicalMeasure {
+        return new VexFlowMeasure(staff, sourceMeasure, undefined, staffScale);
     }
 
     /**

@@ -23,8 +23,13 @@ export abstract class GraphicalMeasure extends GraphicalObject {
     protected firstInstructionStaffEntry: GraphicalStaffEntry;
     protected lastInstructionStaffEntry: GraphicalStaffEntry;
 
-    constructor(staff: Staff = undefined, parentSourceMeasure: SourceMeasure = undefined, staffLine: StaffLine = undefined) {
+    /**
+     * @param staffScale see StaffScaleOverride
+     */
+    constructor(staff: Staff = undefined, parentSourceMeasure: SourceMeasure = undefined, staffLine: StaffLine = undefined,
+                staffScale: number = undefined) {
         super();
+        this.StaffScaleOverride = staffScale;
         this.parentStaff = staff;
         this.parentSourceMeasure = parentSourceMeasure;
         this.parentStaffLine = staffLine;
@@ -42,9 +47,30 @@ export abstract class GraphicalMeasure extends GraphicalObject {
         this.staffEntries = [];
     }
 
-    /** This measure's staff scale: the staff's scale. 1 without a staff. */
+    /** The staff scale this measure was created with instead of the one at its source measure, or undefined.
+     *  @internal
+     */
+    public StaffScaleOverride: number;
+    /** This measure in the other staff scale, or undefined. A <staff-size> change applies from the next system on, so the
+     *  measures after it that can still be in an earlier system are created again in the old size (IsStaffScaleVariant).
+     *  The system builder puts the one with its system's scale into the measure list.
+     *  @internal
+     */
+    public StaffScaleAlternative: GraphicalMeasure;
+    /** Whether this is the old size version, see StaffScaleAlternative.
+     *  @internal
+     */
+    public IsStaffScaleVariant: boolean = false;
+
+    /** This measure's staff scale: StaffScaleOverride if set, else the staff's scale at this measure. 1 without a staff. */
     public getStaffScale(rules: EngravingRules): number {
-        return this.ParentStaff?.getEffectiveScale(rules) ?? 1;
+        if (this.StaffScaleOverride !== undefined) {
+            return this.StaffScaleOverride;
+        }
+        if (!this.parentSourceMeasure && this.parentStaffLine) {
+            return this.parentStaffLine.Scale; // an extra measure (courtesy key/time at a system end) has no source measure
+        }
+        return this.ParentStaff?.getEffectiveScale(rules, this.parentSourceMeasure?.measureListIndex) ?? 1;
     }
 
     public parentSourceMeasure: SourceMeasure;

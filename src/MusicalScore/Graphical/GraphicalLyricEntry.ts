@@ -212,6 +212,10 @@ export class GraphicalLyricEntry {
             return false;
         }
         const lyricWordIndex: number = this.ParentLyricWord.GraphicalLyricsEntries.indexOf(this);
+        if (lyricWordIndex < 0) {
+            // An inactive staff-size variant is absent from the graphical word.
+            return this.LyricsEntry.SyllableIndex < this.LyricsEntry.Word.Syllables.length - 1;
+        }
         return this.ParentLyricWord.GraphicalLyricsEntries.length > 1 && lyricWordIndex < this.ParentLyricWord.GraphicalLyricsEntries.length - 1;
     }
 

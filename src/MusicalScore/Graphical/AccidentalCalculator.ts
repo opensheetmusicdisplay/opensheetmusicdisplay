@@ -22,6 +22,24 @@ export class AccidentalCalculator {
     private activeKeyInstruction: KeyInstruction;
     public Transpose: number; // set in MusicSheetCalculator
 
+    /** A copy with the same state, e.g. to create a measure a second time (see GraphicalMeasure.StaffScaleAlternative). */
+    public clone(): AccidentalCalculator {
+        const copy: AccidentalCalculator = new AccidentalCalculator();
+        const copyDict: <V>(from: Dictionary<number, V>, to: Dictionary<number, V>) => void =
+            <V>(from: Dictionary<number, V>, to: Dictionary<number, V>): void => {
+                from.forEach((key: number, value: V) => {
+                    to.setValue(key, value);
+                });
+            };
+        copyDict(this.keySignatureNoteAlterationsDict, copy.keySignatureNoteAlterationsDict);
+        copyDict(this.currentInMeasureNoteAlterationsDict, copy.currentInMeasureNoteAlterationsDict);
+        copyDict(this.lastNoteWithAccidentalDict, copy.lastNoteWithAccidentalDict);
+        copyDict(this.hiddenNoteWithAccidentalDict, copy.hiddenNoteWithAccidentalDict);
+        copy.activeKeyInstruction = this.activeKeyInstruction;
+        copy.Transpose = this.Transpose;
+        return copy;
+    }
+
     public get ActiveKeyInstruction(): KeyInstruction {
         return this.activeKeyInstruction;
     }
