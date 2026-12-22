@@ -224,8 +224,9 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
                                 keyInstruction: KeyInstruction,
                                 transposeHalftones: number): void {
         const rules: EngravingRules = graphicalStaffEntry.parentMeasure.parentSourceMeasure.Rules; // TODO undefined sometimes
+        const staffScale: number = graphicalStaffEntry.parentMeasure.getStaffScale(rules);
         let xShift: number = 0;
-        const chordSymbolSpacing: number = rules.ChordSymbolXSpacing;
+        const chordSymbolSpacing: number = rules.ChordSymbolXSpacing * staffScale;
         for (const chordSymbolContainer of sourceStaffEntry.ChordContainers) {
             if (!chordSymbolContainer) { // undefined
                 continue;
@@ -247,7 +248,7 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
             const graphicalChordSymbolContainer: GraphicalChordSymbolContainer =
               new GraphicalChordSymbolContainer(chordSymbolContainer,
                                                 parentBbox,
-                                                rules.ChordSymbolTextHeight,
+                                                rules.ChordSymbolTextHeight * staffScale,
                                                 keyInstruction,
                                                 transposeHalftones,
                                                 rules
@@ -255,14 +256,14 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
             const placement: PlacementEnum = graphicalChordSymbolContainer.GetChordSymbolContainer.Placement;
             const graphicalLabel: GraphicalLabel = graphicalChordSymbolContainer.GraphicalLabel;
             if (placement === PlacementEnum.Below) {
-                graphicalLabel.PositionAndShape.RelativePosition.y = rules.StaffHeight + rules.ChordSymbolYOffset;
+                graphicalLabel.PositionAndShape.RelativePosition.y = (rules.StaffHeight + rules.ChordSymbolYOffset) * staffScale;
             } else {
-                graphicalLabel.PositionAndShape.RelativePosition.y -= rules.ChordSymbolYOffset;
+                graphicalLabel.PositionAndShape.RelativePosition.y -= rules.ChordSymbolYOffset * staffScale;
             }
             graphicalLabel.setLabelPositionAndShapeBorders(); // to get Size.width
             let extraXShiftForShortChordSymbols: number = 0;
-            if (graphicalLabel.PositionAndShape.Size.width < rules.ChordSymbolExtraXShiftWidthThreshold) {
-                extraXShiftForShortChordSymbols = rules.ChordSymbolExtraXShiftForShortChordSymbols;
+            if (graphicalLabel.PositionAndShape.Size.width < rules.ChordSymbolExtraXShiftWidthThreshold * staffScale) {
+                extraXShiftForShortChordSymbols = rules.ChordSymbolExtraXShiftForShortChordSymbols * staffScale;
             }
             graphicalLabel.PositionAndShape.RelativePosition.x += xShift + extraXShiftForShortChordSymbols;
             graphicalLabel.setLabelPositionAndShapeBorders();

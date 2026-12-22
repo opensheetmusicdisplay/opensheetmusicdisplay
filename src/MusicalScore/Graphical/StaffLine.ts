@@ -66,6 +66,21 @@ export abstract class StaffLine extends GraphicalObject {
         return this.parentMusicSystem.rules.StaffHeight * this.Scale;
     }
 
+    /** EngravingRules.WedgeOpeningLength at this staffline's scale. */
+    public get ScaledWedgeOpeningLength(): number {
+        return this.parentMusicSystem.rules.WedgeOpeningLength * this.Scale;
+    }
+
+    /** EngravingRules.WedgeVerticalMargin at this staffline's scale. */
+    public get ScaledWedgeVerticalMargin(): number {
+        return this.parentMusicSystem.rules.WedgeVerticalMargin * this.Scale;
+    }
+
+    /** EngravingRules.WedgeHorizontalMargin at this staffline's scale. */
+    public get ScaledWedgeHorizontalMargin(): number {
+        return this.parentMusicSystem.rules.WedgeHorizontalMargin * this.Scale;
+    }
+
     /** The staffline's scale (1 = 100%), see Staff.Scale. StaffHeight, TopLineOffset and BottomLineOffset include it. */
     public get Scale(): number {
         return this.scale;
