@@ -94,6 +94,7 @@ export class MusicSystemBuilder {
                 this.measureListIndex++;
                 continue; // previous measure was probably multi-rest, skip this one
             }
+            this.selectStaffScaleVariants(graphicalMeasures);
             for (let idx: number = 0, len: number = graphicalMeasures.length; idx < len; ++idx) {
                 // graphicalMeasures[idx].InitiallyActiveClef = this.activeClefs[idx]; // too early to know clef
                 graphicalMeasures[idx].resetLayout();
@@ -143,6 +144,8 @@ export class MusicSystemBuilder {
                 // TODO: consider multirest. then the next graphical measure may not exist. but there shouldn't be hidden changes here.
                 nextSourceMeasure = nextGraphicalMeasures[0]?.parentSourceMeasure;
                 if (nextSourceMeasure?.hasBeginInstructions()) {
+                    // the versions the next measure takes in this system
+                    this.selectStaffScaleVariants(nextGraphicalMeasures, false);
                     // Drop the instructions of an earlier look-ahead: a measure that didn't fit is laid out again in the next
                     //   system and looks ahead at the same measure again, which would get its instructions twice. The reset
                     //   keeps the clef the look-ahead set (InitiallyActiveClef). It relies on the look-ahead only adding
@@ -174,6 +177,7 @@ export class MusicSystemBuilder {
                 (this.rules.NewSystemAtXMLNewPageAttribute && sourceMeasure.printNewPageXml);
             const doXmlLineBreak: boolean = impliedSystemBreak ||
                 (this.rules.NewSystemAtXMLNewSystemAttribute && sourceMeasure.printNewSystemXml) ||
+                this.staffScaleChangesAt(graphicalMeasures) ||
                 currentMeasureNumberInSystem === this.rules.RenderXMeasuresPerLineAkaSystem && currentMeasureNumberInSystem > 0;
             if (isSystemStartMeasure || (measureFitsInSystem && !doXmlLineBreak)) {
                 this.addMeasureToSystem(
@@ -405,6 +409,69 @@ export class MusicSystemBuilder {
             - this.rules.PageRightMargin - this.rules.SystemLeftMargin - this.rules.SystemRightMargin;
     }
 
+    /**
+     * The measureListIndex of the source measure that the system being created starts with: the first one from
+     * this.measureListIndex on that has graphical measures. Undefined if there's none.
+     */
+    protected getNextSystemFirstSourceMeasureIndex(): number {
+        for (let index: number = this.measureListIndex ?? 0; index < this.measureList.length; index++) {
+            const measure: GraphicalMeasure = this.measureList[index]?.[0];
+            if (measure) {
+                return measure.parentSourceMeasure?.measureListIndex;
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * Chooses between each measure and its GraphicalMeasure.StaffScaleAlternative. Within a system, a measure takes the
+     * version in its staffline's scale, since a change applies from the next system. A system's first measure takes its own
+     * scale, like the stafflines (layoutSystemStaves()). Sets the minimum width of the chosen vertical measure.
+     * @param isSystemStartMeasure whether the measure starts the system. Default: whether the current system has no measure yet.
+     */
+    protected selectStaffScaleVariants(graphicalMeasures: GraphicalMeasure[],
+                                       isSystemStartMeasure: boolean = this.currentSystemParams.IsSystemStartMeasure()): void {
+        for (let idx: number = 0; idx < graphicalMeasures.length; idx++) {
+            const measure: GraphicalMeasure = graphicalMeasures[idx];
+            if (!measure?.StaffScaleAlternative) {
+                continue;
+            }
+            const main: GraphicalMeasure = measure.IsStaffScaleVariant ? measure.StaffScaleAlternative : measure;
+            const variant: GraphicalMeasure = main.StaffScaleAlternative;
+            let wanted: GraphicalMeasure = main;
+            if (!isSystemStartMeasure) {
+                const staffLine: StaffLine = this.currentSystemParams.currentSystem.StaffLines.find(
+                    (line: StaffLine): boolean => line.ParentStaff === main.ParentStaff);
+                if (staffLine && main.getStaffScale(this.rules) !== staffLine.Scale && variant.getStaffScale(this.rules) === staffLine.Scale) {
+                    wanted = variant;
+                }
+            }
+            if (wanted !== measure) {
+                graphicalMeasures[idx] = wanted;
+            }
+        }
+        // The calculator owns column widths and the lyric/chord overflow from the preceding column.
+        this.graphicalMusicSheet.GetCalculator.recordStaffScaleColumnWidth(graphicalMeasures);
+    }
+
+    /**
+     * Whether a measure's staff scale differs from its staffline's in the current system, after a <staff-size> change.
+     * Such a measure starts a new system.
+     */
+    protected staffScaleChangesAt(graphicalMeasures: GraphicalMeasure[]): boolean {
+        if (!this.rules.StaffSizeFromXML) {
+            return false;
+        }
+        const staffLines: StaffLine[] = this.currentSystemParams.currentSystem.StaffLines;
+        for (const measure of graphicalMeasures) {
+            const staffLine: StaffLine = staffLines.find((line: StaffLine) => line.ParentStaff === measure?.ParentStaff);
+            if (staffLine && measure.getStaffScale(this.rules) !== staffLine.Scale) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     protected layoutSystemStaves(musicSystem: MusicSystem): void {
         const systemWidth: number = this.getFullPageSystemWidth();
         const boundingBox: BoundingBox = musicSystem.PositionAndShape;
@@ -436,10 +503,12 @@ export class MusicSystemBuilder {
                 }
             }
         }
-        const scales: number[] = staffList.map((staff: Staff): number => staff.getEffectiveScale(this.rules));
+        // each staff takes its scale at the system's first measure
+        const firstSourceMeasureIndex: number = this.getNextSystemFirstSourceMeasureIndex();
+        const scales: number[] = staffList.map((staff: Staff): number => staff.getEffectiveScale(this.rules, firstSourceMeasureIndex));
         let yOffsetSum: number = 0;
         for (let i: number = 0; i < staffList.length; i++) {
-            this.addStaffLineToMusicSystem(musicSystem, yOffsetSum, staffList[i]);
+            this.addStaffLineToMusicSystem(musicSystem, yOffsetSum, staffList[i], scales[i]);
             yOffsetSum += musicSystem.StaffLines[musicSystem.StaffLines.length - 1].RulesStaffHeight;
             if (i + 1 < staffList.length) {
                 let yOffset: number = 0;
@@ -465,10 +534,11 @@ export class MusicSystemBuilder {
      * @param musicSystem
      * @param relativeYPosition
      * @param staff
+     * @param scale The staffline's scale, see StaffLine.Scale.
      */
-    protected addStaffLineToMusicSystem(musicSystem: MusicSystem, relativeYPosition: number, staff: Staff): void {
+    protected addStaffLineToMusicSystem(musicSystem: MusicSystem, relativeYPosition: number, staff: Staff, scale?: number): void {
         if (musicSystem) {
-            const staffLine: StaffLine = this.rules.SymbolFactory.createStaffLine(musicSystem, staff);
+            const staffLine: StaffLine = this.rules.SymbolFactory.createStaffLine(musicSystem, staff, scale);
             musicSystem.StaffLines.push(staffLine);
             const boundingBox: BoundingBox = staffLine.PositionAndShape;
             const relativePosition: PointF2D = new PointF2D();

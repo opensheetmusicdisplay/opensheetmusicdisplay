@@ -32,6 +32,10 @@ export class GraphicalNote extends GraphicalObject {
     }
 
     public sourceNote: Note;
+    /** The source notes a collapsed whole-measure rest stands for, its own included. Undefined for other notes.
+     * @internal
+     */
+    public RepresentedSourceNotes: Note[];
     public DrawnAccidental: AccidentalEnum = AccidentalEnum.NONE;
     public graphicalNoteLength: Fraction;
     public parentVoiceEntry: GraphicalVoiceEntry;

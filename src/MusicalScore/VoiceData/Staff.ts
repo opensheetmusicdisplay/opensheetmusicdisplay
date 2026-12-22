@@ -33,7 +33,7 @@ export class Staff {
     public StringTuning: number[] = [];
     public hasLyrics: boolean = false;
     /** The staff's size relative to the other staves (1 = 100%, 0.6 = 60%). Undefined (the default), 0, negative or NaN
-     *  means unset: the XML size with EngravingRules.StaffSizeFromXML, else 1.
+     *  means unset: the XML size with EngravingRules.StaffSizeFromXML, else 1. Applies to every system.
      *  It scales the line distance and everything on and around the staff, including the distances to the neighbouring
      *  staves. The notes' x positions stay those of the system. Voltas, rehearsal marks, repetition instructions and
      *  metronome marks keep their size and their distance above the staff, tempo texts their size. Line thicknesses don't scale.
@@ -53,20 +53,44 @@ export class Staff {
      */
     public StaffSizeXMLChanges: { measureIndex: number, size: number }[] = [];
 
-    /** The scale this staff is laid out with: Scale if set, else the last XML size / 100 with EngravingRules.StaffSizeFromXML,
+    /** The <staff-size> in force at the given measureListIndex, or undefined if none is given up to it. */
+    public getStaffSizeXMLAt(measureIndex: number): number {
+        const changes: { measureIndex: number, size: number }[] = this.StaffSizeXMLChanges;
+        // binary search for the last change at or before the index
+        let low: number = 0;
+        let high: number = changes.length;
+        while (low < high) {
+            const middle: number = Math.floor((low + high) / 2);
+            if (changes[middle].measureIndex <= measureIndex) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        return low > 0 ? changes[low - 1].size : undefined;
+    }
+
+    /** Whether the <staff-size> changes set this staff's scale: EngravingRules.StaffSizeFromXML is on, Staff.Scale is unset,
+     *  it isn't a TAB staff and it has changes.
+     *  @internal
+     */
+    public usesStaffSizeXMLChanges(rules: EngravingRules): boolean {
+        return rules.StaffSizeFromXML && !(this.Scale > 0) && !this.isTab && !this.hasTabClef && this.StaffSizeXMLChanges.length > 0;
+    }
+
+    /** The scale this staff is laid out with: Scale if set, else the XML size / 100 with EngravingRules.StaffSizeFromXML,
      *  else 1. A set size is clamped to [MinimumStaffScale, MaximumStaffScale], where the maximum wins if they conflict.
      *  An unset staff stays at 1, whatever the limits. Always 1 for TAB staves, also in the measures before a TAB clef.
+     * @param measureIndex The measureListIndex for the <staff-size> in force there. Default: 0, the first measure.
      */
-    public getEffectiveScale(rules: EngravingRules): number {
+    public getEffectiveScale(rules: EngravingRules, measureIndex: number = 0): number {
         // isTab covers staves that the reader didn't create
         if (this.isTab || this.hasTabClef) {
             return 1; // not supported for TAB staves yet (and MuseScore exports <staff-size>150</staff-size> for their line distance)
         }
         let scale: number = this.Scale;
         if (!(scale > 0)) {
-            const changes: { measureIndex: number, size: number }[] = this.StaffSizeXMLChanges;
-            // the last size applies to the whole staff
-            const staffSizeXML: number = rules.StaffSizeFromXML ? changes[changes.length - 1]?.size : undefined;
+            const staffSizeXML: number = rules.StaffSizeFromXML ? this.getStaffSizeXMLAt(measureIndex) : undefined;
             if (!(staffSizeXML > 0)) {
                 return 1; // unset: the default size, which the limits don't change
             }
@@ -75,6 +99,19 @@ export class Staff {
         const minimum: number = Staff.validScaleLimit(rules.MinimumStaffScale, EngravingRules.DefaultMinimumStaffScale);
         const maximum: number = Staff.validScaleLimit(rules.MaximumStaffScale, EngravingRules.DefaultMaximumStaffScale);
         return Math.min(Math.max(scale, minimum), maximum);
+    }
+
+    /** The effective scale at the first measure, then at each <staff-size> change that applies (see usesStaffSizeXMLChanges()).
+     *  @internal
+     */
+    public getEffectiveScales(rules: EngravingRules): number[] {
+        const scales: number[] = [this.getEffectiveScale(rules)];
+        if (this.usesStaffSizeXMLChanges(rules)) {
+            for (const change of this.StaffSizeXMLChanges) {
+                scales.push(this.getEffectiveScale(rules, change.measureIndex));
+            }
+        }
+        return scales;
     }
 
     /** The limit if it is positive and finite, else the default. */

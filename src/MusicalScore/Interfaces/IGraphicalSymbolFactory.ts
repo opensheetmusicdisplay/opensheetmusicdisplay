@@ -21,9 +21,11 @@ export interface IGraphicalSymbolFactory {
 
     createMusicSystem(systemIndex: number, rules: EngravingRules): MusicSystem;
 
-    createStaffLine(parentSystem: MusicSystem, parentStaff: Staff): StaffLine;
+    /** @param scale (internal) The staffline's scale, see StaffLine.Scale. */
+    createStaffLine(parentSystem: MusicSystem, parentStaff: Staff, scale?: number): StaffLine;
 
-    createGraphicalMeasure(sourceMeasure: SourceMeasure, staff: Staff): GraphicalMeasure;
+    /** @param staffScale (internal) The scale of a staff scale variant, see GraphicalMeasure.StaffScaleOverride. */
+    createGraphicalMeasure(sourceMeasure: SourceMeasure, staff: Staff, isTabMeasure?: boolean, staffScale?: number): GraphicalMeasure;
 
     createMultiRestMeasure(sourceMeasure: SourceMeasure, staff: Staff): GraphicalMeasure;
 

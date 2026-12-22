@@ -42,7 +42,10 @@ export abstract class StaffLine extends GraphicalObject {
     protected graphicalSlurs: GraphicalSlur[] = [];
     protected graphicalGlissandi: GraphicalGlissando[] = [];
 
-    constructor(parentSystem: MusicSystem, parentStaff: Staff) {
+    /**
+     * @param scale The staffline's scale. Default: the staff's (Staff.getEffectiveScale()).
+     */
+    constructor(parentSystem: MusicSystem, parentStaff: Staff, scale?: number) {
         super();
         this.parentMusicSystem = parentSystem;
         this.parentStaff = parentStaff;
@@ -51,7 +54,7 @@ export abstract class StaffLine extends GraphicalObject {
         this.staffHeight = this.parentMusicSystem.rules.StaffHeight;
         this.topLineOffset = 0;
         this.bottomLineOffset = 4;
-        this.scale = parentStaff.getEffectiveScale(this.parentMusicSystem.rules);
+        this.scale = scale ?? parentStaff.getEffectiveScale(this.parentMusicSystem.rules);
 
         this.calculateStaffLineOffsets();
         if (this.scale !== 1) {
