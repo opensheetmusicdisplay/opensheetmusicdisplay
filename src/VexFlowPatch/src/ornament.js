@@ -87,7 +87,10 @@ export class Ornament extends Modifier {
       const ornament = ornaments[i];
       // VexFlowPatch: the accidental marks take text lines too (10: a staff space, as in Articulation.format()), so that the
       //   next ornament isn't drawn over them
-      const increment = 2 + Math.ceil(ornament.getAccidentalsHeight() / 10);
+      // VexFlowPatch: on a scaled staff, the marks and the staff space both scale. Round off float error before the ceil.
+      const staffScale = ornament.note ? ornament.note.getStaffScale() : 1;
+      const height = ornament.getAccidentalsHeight() / (10 * staffScale);
+      const increment = 2 + Math.ceil(Flow.stabiliseScaled(height, staffScale));
 
       width = Math.max(ornament.getWidth(), width);
 
@@ -156,6 +159,7 @@ export class Ornament extends Modifier {
   // Set the upper accidental for the ornament
   // VexFlowPatch: also a list of accidentals, drawn side by side (e.g. ['#', '#'] for a sharp-sharp)
   setUpperAccidental(accid) {
+    this.accidentalUpperCode = accid; // VexFlowPatch: to create the marks again in the staff's size
     this.accidentalUpper = createAccidentalGlyph(accid, this.render_options.font_scale / 1.3,
       this.render_options.accidentalSpacing / 1.3);
     return this;
@@ -164,6 +168,7 @@ export class Ornament extends Modifier {
   // Set the lower accidental for the ornament
   // VexFlowPatch: also a list of accidentals, see setUpperAccidental()
   setLowerAccidental(accid) {
+    this.accidentalLowerCode = accid; // VexFlowPatch: see setUpperAccidental()
     this.accidentalLower = createAccidentalGlyph(accid, this.render_options.font_scale / 1.3,
       this.render_options.accidentalSpacing / 1.3);
     return this;
@@ -303,13 +308,18 @@ export class Ornament extends Modifier {
       if (this.delayXShift !== undefined) {
         delayXShift = this.delayXShift;
       } else {
-        delayXShift += this.glyph.getMetrics().width / 2;
+        // VexFlowPatch: put the turn where it goes on a default size staff. All staves share the note positions, only the
+        //   glyph and the note head (glyphX centres on it) differ in size, so unscale both before the formula.
+        const staffScale = this.note.getStaffScale();
+        const defaultGlyphX = glyphX + (glyphX - this.note.getAbsoluteX()) * (1 / staffScale - 1);
+        delayXShift += this.glyph.getMetrics().width / staffScale / 2;
         const nextContext = TickContext.getNextContext(this.note.getTickContext());
         if (nextContext) {
-          delayXShift += (nextContext.getX() - glyphX) * 0.5;
+          delayXShift += (nextContext.getX() - defaultGlyphX) * 0.5;
         } else {
-          delayXShift += (stave.x + stave.width - glyphX) * 0.5;
+          delayXShift += (stave.x + stave.width - defaultGlyphX) * 0.5;
         }
+        delayXShift += defaultGlyphX - glyphX; // 0 at scale 1
         this.delayXShift = delayXShift;
       }
       glyphX += delayXShift;

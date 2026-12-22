@@ -175,11 +175,18 @@ export class Articulation extends Modifier {
     const isAbove = artic => artic.getPosition() === ABOVE;
     const isBelow = artic => artic.getPosition() === BELOW;
     const margin = 0.5;
-    const getIncrement = (articulation, line, position) =>
-      roundToNearestHalf(
+    // VexFlowPatch: the glyph's height in staff spaces of its own staff. On a scaled staff both the glyph and the staff
+    //   space scale, so divide by the scaled space.
+    const getIncrement = (articulation, line, position) => {
+      const note = articulation.getNote();
+      const staffScale = note ? note.getStaffScale() : 1;
+      // VexFlowPatch: round off float error before rounding to half lines
+      const height = articulation.glyph.getMetrics().height / (10 * staffScale);
+      return roundToNearestHalf(
         getRoundingFunction(line, position),
-        (articulation.glyph.getMetrics().height / 10) + margin
+        Flow.stabiliseScaled(height, staffScale) + margin
       );
+    };
 
     articulations
       .filter(isAbove)
