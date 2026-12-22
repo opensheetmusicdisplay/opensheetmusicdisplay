@@ -11,6 +11,7 @@ import {GraphicalVoiceEntry} from "../GraphicalVoiceEntry";
 import {Voice} from "../../VoiceData/Voice";
 import {VexFlowMeasure} from "./VexFlowMeasure";
 import { BoundingBox } from "../BoundingBox";
+import {unitInPixels} from "./VexFlowMusicSheetDrawer";
 
 // type StemmableNote = VF.StemmableNote;
 
@@ -49,6 +50,14 @@ export class VexFlowMultiRestMeasure extends VexFlowMeasure {
             // padding_right: padding_right, // this overwrites any padding/endX calculations in Vexflow. doesn't work well for end clefs
             // number_line: 3
         });
+        const scale: number = this.getStaffScale(this.rules);
+        if (scale !== 1) {
+            // scale the number, the rest's height and the symbol. The serifs' thickness is a line thickness and stays.
+            const renderOptions: any = (this.multiRestElement as any).render_options;
+            renderOptions.number_glyph_point *= scale;
+            renderOptions.spacing_between_lines_px = unitInPixels * scale; // like the stave's
+            renderOptions.semibrave_rest_glyph_scale *= scale;
+        }
     }
 
     /**
@@ -96,8 +105,9 @@ export class VexFlowMultiRestMeasure extends VexFlowMeasure {
             const noteBbox: BoundingBox = staffEntry.graphicalVoiceEntries[0]?.notes[0]?.PositionAndShape;
             noteBbox.BorderLeft = -measureWidthExInstructions / 3;
             noteBbox.BorderRight = measureWidthExInstructions / 3;
-            noteBbox.BorderTop = 1; // TODO somehow this doesn't move the upper edge of the rectangle downwards as it does for non-multirest entries
-            noteBbox.BorderBottom = 3;
+            // TODO somehow this doesn't move the upper edge of the rectangle downwards as it does for non-multirest entries
+            noteBbox.BorderTop = 1 * this.getStaffScale(this.rules);
+            noteBbox.BorderBottom = 3 * this.getStaffScale(this.rules);
             staffEntry.PositionAndShape.calculateBoundingBox();
         }
     }

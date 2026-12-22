@@ -5,7 +5,6 @@ import {GraphicalLine} from "./GraphicalLine";
 import {MusicSystem} from "./MusicSystem";
 import {GraphicalObject} from "./GraphicalObject";
 import {BoundingBox} from "./BoundingBox";
-import {CollectionUtil} from "../../Util/CollectionUtil";
 
 export class SelectionStartSymbol extends GraphicalObject {
 
@@ -14,7 +13,7 @@ export class SelectionStartSymbol extends GraphicalObject {
         const xCoordinate: number = xPosition;
         const yCoordinate: number = system.PositionAndShape.AbsolutePosition.y;
         const lineThickness: number = 0.4;
-        const height: number = CollectionUtil.last(system.StaffLines).PositionAndShape.RelativePosition.y + 4;
+        const height: number = system.getCursorLineBottom();
         this.verticalLine = new GraphicalLine(
             new PointF2D(xCoordinate, yCoordinate),
             new PointF2D(xCoordinate, yCoordinate + height),
