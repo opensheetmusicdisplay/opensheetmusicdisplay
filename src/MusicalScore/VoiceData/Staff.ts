@@ -40,19 +40,20 @@ export class Staff {
      *  Takes effect with the next render(). See getEffectiveScale() for the clamped value.
      */
     public Scale: number;
-    /** The last <staff-details><staff-size> from the MusicXML in percent, or undefined. The scaling attribute if given
-     *  (MusicXML 4.0). Only used with EngravingRules.StaffSizeFromXML.
-     * @internal
-     */
-    public StaffSizeXML: number;
     /** Whether the staff has a TAB clef in any measure, set by MusicSheetReader. Unlike isTab, it is known before the
      *  layout, so the whole staff keeps scale 1.
      * @internal
      */
     public hasTabClef: boolean = false;
     public openTieDict: { [_: number]: Tie } = {};
+    /** The last valid <staff-details><staff-size> in each measure of this staff, in reading order: the measureListIndex it
+     *  applies from (also when it is inside the measure) and the size in percent, the scaling attribute if given (MusicXML 4.0).
+     *  Only used with EngravingRules.StaffSizeFromXML. Set by the reader. Editing it requires updateGraphic().
+     * @internal
+     */
+    public StaffSizeXMLChanges: { measureIndex: number, size: number }[] = [];
 
-    /** The scale this staff is laid out with: Scale if set, else the XML size / 100 with EngravingRules.StaffSizeFromXML,
+    /** The scale this staff is laid out with: Scale if set, else the last XML size / 100 with EngravingRules.StaffSizeFromXML,
      *  else 1. A set size is clamped to [MinimumStaffScale, MaximumStaffScale], where the maximum wins if they conflict.
      *  An unset staff stays at 1, whatever the limits. Always 1 for TAB staves, also in the measures before a TAB clef.
      */
@@ -63,7 +64,9 @@ export class Staff {
         }
         let scale: number = this.Scale;
         if (!(scale > 0)) {
-            const staffSizeXML: number = rules.StaffSizeFromXML ? this.StaffSizeXML : undefined;
+            const changes: { measureIndex: number, size: number }[] = this.StaffSizeXMLChanges;
+            // the last size applies to the whole staff
+            const staffSizeXML: number = rules.StaffSizeFromXML ? changes[changes.length - 1]?.size : undefined;
             if (!(staffSizeXML > 0)) {
                 return 1; // unset: the default size, which the limits don't change
             }
