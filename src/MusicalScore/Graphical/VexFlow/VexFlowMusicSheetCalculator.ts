@@ -816,10 +816,11 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
 
     let needsDashSpaceAtEnd: boolean = false;
     for (const container of containers) {
+      const scale: number = staffEntry.parentMeasure.getStaffScale(this.rules);
       const alignment: TextAlignmentEnum = container.GraphicalLabel.Label.textAlignment;
       let minSpacing: number = oldMinSpacing;
 
-      let overlapAllowedIntoNextMeasure: number = nextMeasureOverlap;
+      let overlapAllowedIntoNextMeasure: number = nextMeasureOverlap * scale;
       needsDashSpaceAtEnd = false;
 
       if (container instanceof GraphicalLyricEntry && container.ParentLyricWord) {
@@ -843,11 +844,12 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
               // this.dashLength = new GraphicalLabel(new Label("-"), this.rules.LyricsHeight, TextAlignmentEnum.CenterBottom)
               //   .PositionAndShape.Size.width; // always returns 0
             }
-            overlapAllowedIntoNextMeasure -= this.dashSpace;
+            overlapAllowedIntoNextMeasure -= this.dashSpace * scale;
           }
         }
       }
 
+      minSpacing *= scale;
       const bBox: BoundingBox = container instanceof GraphicalLyricEntry ? container.GraphicalLabel.PositionAndShape : container.PositionAndShape;
       const labelWidth: number = bBox.Size.width;
       const vexStaffEntry: VexFlowStaffEntry = staffEntry as VexFlowStaffEntry;
@@ -951,6 +953,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         labelWidth: labelWidth,
         measureNumber: measureNumber,
         needsDashSpaceAtEnd: needsDashSpaceAtEnd,
+        scale: scale,
         sourceNoteDuration: container instanceof GraphicalLyricEntry ? (container.LyricsEntry && container.LyricsEntry.Parent.Notes[0].Length) : false,
         text: container instanceof GraphicalLyricEntry ? container.LyricsEntry.Text : container.GraphicalLabel.Label.text,
         xPosition: xPosition,
@@ -1164,7 +1167,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       // overlapAllowedIntoNextMeasure -= dashSpace; the next measure's first lyric must clear
       // the dash too, otherwise the dash has no room to render between the two syllables.
       if (entry.needsDashSpaceAtEnd && this.dashSpace !== undefined) {
-        overflow += this.dashSpace;
+        overflow += this.dashSpace * entry.scale;
       }
       overflows[i] = overflow;
     }
@@ -3113,10 +3116,11 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         entry.LyricsEntry.VerseNumber === lyricsEntry.VerseNumber)) {
         return; // the staff entry has a lyric of this verse already
       }
+      const staffScale: number = graphicalStaffEntry.parentMeasure.getStaffScale(this.rules);
       const graphicalLyricEntry: GraphicalLyricEntry = new GraphicalLyricEntry(lyricsEntry,
                                                                                graphicalStaffEntry,
-                                                                               this.rules.LyricsHeight,
-                                                                               this.rules.StaffHeight);
+                                                                               this.rules.LyricsHeight * staffScale,
+                                                                               this.rules.StaffHeight * staffScale);
 
       graphicalStaffEntry.LyricsEntries.push(graphicalLyricEntry);
 

@@ -13,7 +13,7 @@ export class VexFlowInstantaneousDynamicExpression extends GraphicalInstantaneou
 
         const sourceLabel: Label = new Label(this.Expression);
         this.label = new GraphicalLabel(sourceLabel,
-                                        this.rules.ContinuousDynamicTextHeight,
+                                        this.rules.ContinuousDynamicTextHeight * (staffLine?.Scale ?? 1),
                                         TextAlignmentEnum.CenterCenter,
                                         this.rules,
                                         this.PositionAndShape);

@@ -833,7 +833,7 @@ export class VexFlowConverter {
                     // letters like i and l take less space, so we should use the visual width and not number of characters
                     let currentLyricsWidth: number = lyricsEntry.GraphicalLabel.PositionAndShape.Size.width;
                     if (lyricsEntry.hasDashFromLyricWord()) {
-                        currentLyricsWidth += 0.5;
+                        currentLyricsWidth += 0.5 * staffScale;
                     }
                     if (currentLyricsWidth > widthThreshold) {
                         // if (currentLyricsWidth > 4) {
