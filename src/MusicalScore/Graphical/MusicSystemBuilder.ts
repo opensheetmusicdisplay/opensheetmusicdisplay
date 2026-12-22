@@ -22,6 +22,8 @@ import {MidiInstrument} from "../VoiceData/Instructions/ClefInstruction";
 import {CollectionUtil} from "../../Util/CollectionUtil";
 import {SystemLinePosition} from "./SystemLinePosition";
 import { MusicSheet } from "../MusicSheet";
+import { unitInPixels } from "./VexFlow/VexFlowMusicSheetDrawer";
+import { VexFlowStaffScale } from "./VexFlow/VexFlowStaffScale";
 
 export class MusicSystemBuilder {
     protected measureList: GraphicalMeasure[][];
@@ -41,6 +43,8 @@ export class MusicSystemBuilder {
     protected activeClefs: ClefInstruction[];
     protected globalSystemIndex: number = 0;
     protected leadSheet: boolean = false;
+    /** Whether a visible staff has a scale other than 1, see alignBeginModifiers(). */
+    protected hasScaledStaff: boolean = false;
 
     public initialize(
         graphicalMusicSheet: GraphicalMusicSheet, measureList: GraphicalMeasure[][], numberOfStaffLines: number): void {
@@ -48,6 +52,7 @@ export class MusicSystemBuilder {
         this.graphicalMusicSheet = graphicalMusicSheet;
         this.rules = this.graphicalMusicSheet.ParentMusicSheet.Rules;
         this.measureList = measureList;
+        this.hasScaledStaff = graphicalMusicSheet.ParentMusicSheet.hasScaledVisibleStaff(this.rules);
         this.numberOfVisibleStaffLines = numberOfStaffLines;
         this.activeRhythm = new Array(this.numberOfVisibleStaffLines);
         this.activeKeys = new Array(this.numberOfVisibleStaffLines);
@@ -619,8 +624,35 @@ export class MusicSystemBuilder {
             );
             totalBeginInstructionLengthX = Math.max(totalBeginInstructionLengthX, beginInstructionLengthX);
         }
-        staves[0].formatBegModifiers(staves); // x-align notes / beginning modifiers like time signatures, e.g. for transposing instruments
+        // x-align notes / beginning modifiers like time signatures, e.g. for transposing instruments
+        totalBeginInstructionLengthX += this.alignBeginModifiers(staves, totalBeginInstructionLengthX);
         return totalBeginInstructionLengthX;
+    }
+
+    /**
+     * Aligns the begin modifiers of a measure column's staves with the patched Stave.formatBegModifiers().
+     * With a scaled staff, formatBegModifiers() aligns the note starts before it moves the time signatures right, so a wider
+     * time signature can reach past the note start (e.g. 3+2+2 at scale 2). So this formats the staves again and aligns
+     * their note starts at the furthest right one.
+     * @param staves the VF.Staves of the column's measures
+     * @param reservedWidth the column's begin instructions width so far, in units
+     * @returns the units the aligned note start adds beyond reservedWidth and the staves' own note starts. 0 without a scaled staff.
+     */
+    protected alignBeginModifiers(staves: any[], reservedWidth: number): number {
+        if (!this.hasScaledStaff) {
+            staves[0].formatBegModifiers(staves);
+            return 0;
+        }
+        // getNoteStartX() formats the stave, as formatBegModifiers() would
+        const ownNoteStart: number = VexFlowStaffScale.getNoteStartOffset(staves);
+        staves[0].formatBegModifiers(staves);
+        for (const stave of staves) {
+            stave.format(); // after a time signature moved right
+        }
+        const noteStart: number = VexFlowStaffScale.getNoteStartOffset(staves);
+        VexFlowStaffScale.setNoteStartOffset(staves, noteStart);
+        // e.g. a column without begin instructions reserves nothing for its begin barline
+        return Math.max(0, (noteStart - Math.max(ownNoteStart, reservedWidth * unitInPixels)) / unitInPixels);
     }
 
     /**
@@ -856,13 +888,15 @@ export class MusicSystemBuilder {
                 }
                 extraMeasures.push(CollectionUtil.last(staffLines[visStaffIdx].Measures));
             }
-            const beginInstructionsWidth: number = Math.max(...extraMeasures.map((measure: GraphicalMeasure) => measure.beginInstructionsWidth));
+            let beginInstructionsWidth: number = Math.max(...extraMeasures.map((measure: GraphicalMeasure): number => measure.beginInstructionsWidth));
+            // Their time signatures align, like those of a regular measure column (see addBeginInstructions()), e.g. after keys of different widths.
+            const staves: any[] = extraMeasures.map((measure: GraphicalMeasure): any => (measure as any).getVFStave()); // VF.Stave, as VexFlowMeasure
+            const alignmentWidth: number = this.alignBeginModifiers(staves, beginInstructionsWidth);
+            beginInstructionsWidth += alignmentWidth;
+            maxMeasureWidth += alignmentWidth;
             for (const measure of extraMeasures) {
                 measure.beginInstructionsWidth = beginInstructionsWidth;
             }
-            // Their time signatures align, like those of a regular measure column (see addBeginInstructions()), e.g. after keys of different widths.
-            const staves: any[] = extraMeasures.map((measure: GraphicalMeasure) => (measure as any).getVFStave()); // VF.Stave, as VexFlowMeasure
-            staves[0].formatBegModifiers(staves);
             this.currentSystemParams.systemMeasures.push({
                 beginLine: SystemLinesEnum.None,
                 endLine: SystemLinesEnum.None,
