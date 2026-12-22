@@ -80,6 +80,29 @@ export class StaffScaleFixture {
     }
 }
 
+/** Methods of a recording context that return something other than the context, by method name. */
+export type ContextOverrides = { [method: string]: (...args: any[]) => any };
+
+/** A drawing context that passes every method call on it, with its arguments, to record(). */
+function proxyContext(record: (method: string, args: any[]) => void, overrides: ContextOverrides = {}): any {
+    const context: any = new Proxy({}, {
+        get: (target: any, method: string): any => (...args: any[]): any => {
+            record(method, args);
+            return overrides[method] ? overrides[method](...args) : context;
+        },
+    });
+    return context;
+}
+
+/** A drawing context that records the arguments of every method called on it, by method name (see proxyContext()). */
+export function recordingContext(overrides: ContextOverrides = {}): { calls: { [method: string]: any[][] }, context: any } {
+    const calls: { [method: string]: any[][] } = { arc: [], quadraticCurveTo: [], fillRect: [] };
+    const context: any = proxyContext((method: string, args: any[]): void => {
+        (calls[method] ??= []).push(args);
+    }, overrides);
+    return { calls, context };
+}
+
 /** The optional parts of a MusicXML note built by note(). */
 export interface NoteOptions {
     /** Adds an <alter> and the <accidental> of that alter (-1 flat, 0 natural, 1 sharp). */

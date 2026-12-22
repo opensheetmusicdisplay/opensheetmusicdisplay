@@ -48,7 +48,8 @@ export class StaveTempo extends StaveModifier {
     const noteEquation = this.tempo.noteEquation;
     const font = this.font;
     let x = this.x + this.shift_x + shift_x;
-    const y = stave.getYForTopText(1) + this.shift_y;
+    // VexFlowPatch: system-level mark, see Stave.getYForTopTextUnscaled()
+    const y = stave.getYForTopTextUnscaled(1) + this.shift_y;
 
     ctx.save();
 
