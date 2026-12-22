@@ -2025,6 +2025,11 @@ export class VexFlowMeasure extends GraphicalMeasure {
                           ratioed: tuplet.Ratioed,
                           y_offset: yOffset,
                         });
+                      const staffScale: number = this.getStaffScale(this.rules);
+                      if (staffScale !== 1) {
+                          (vftuplet as any).point *= staffScale;
+                          (vftuplet as any).resolveGlyphs();
+                      }
                       vftuplets.push(vftuplet);
                     } else {
                         // Fewer than two notes to draw in this measure, e.g. a cross-staff tuplet with one note in this staff, or a tuplet

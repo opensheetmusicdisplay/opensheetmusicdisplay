@@ -283,6 +283,7 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
         }*/
 
         // 2) create second outer curve to create a thickness for the curve:
+        //   a line thickness, so it doesn't scale with the staff
         if (graphicalSlur.placement === PlacementEnum.Above) {
             p1.y -= 0.05;
             p2.y -= 0.3;

@@ -79,6 +79,7 @@ import { Staff } from "../../VoiceData/Staff";
 import { Note, TremoloBetweenNotes } from "../../VoiceData/Note";
 import { GeometricSkyBottomLineContext } from "../GeometricSkyBottomLineContext";
 import { GraphicalInstantaneousTempoExpression } from "../GraphicalInstantaneousTempoExpression";
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
 
 /** Extents of a drawing, in pixels relative to its staffline and the top line of its staff. */
 interface IMetronomeBounds {
@@ -1379,6 +1380,11 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
   private createStaveTie(notes: any, direction: PlacementEnum): VF.StaveTie {
     const vfTie: VF.StaveTie = new VF.StaveTie(notes);
     this.setVexFlowTieDirection(vfTie, direction);
+    // the patched StaveTie.renderTie() scales the curve
+    const staffScale: number = (notes.first_note ?? notes.last_note)?.getStaffScale() ?? 1;
+    if (staffScale !== 1) {
+        VexFlowStaffScale.scaleRenderOptions((vfTie as any).render_options, ["y_shift", "tie_spacing"], staffScale);
+    }
     return vfTie;
   }
 
@@ -1886,6 +1892,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       const startNoteMeasures: GraphicalMeasure[] = startIsClipped ? startStaffLine.Measures : [startMeasure];
       const endNoteMeasures: GraphicalMeasure[] = endIsClipped ? endStaffLine.Measures : [endMeasure];
       const graphicalOctaveShift: VexFlowOctaveShift = new VexFlowOctaveShift(octaveShift, startStaffLine.PositionAndShape);
+      graphicalOctaveShift.staffScale = startStaffLine.Scale;
       // A clipped start or end lies in a measure that isn't drawn: use the first or last note of the drawn range
       //   (startNoteMeasures, endNoteMeasures), not the note at its timestamp in the first or last drawn measure.
       let startStaffEntry: GraphicalStaffEntry = startIsClipped ? undefined : startMeasure.findGraphicalStaffEntryFromTimestamp(startTimeStamp);
@@ -1971,6 +1978,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
             const nextShiftFirstMeasure: GraphicalMeasure = nextShiftStaffline.Measures[0];
             // Shift starts on the first measure
             const nextOctaveShift: VexFlowOctaveShift = new VexFlowOctaveShift(octaveShift, nextShiftFirstMeasure.PositionAndShape);
+            nextOctaveShift.staffScale = nextShiftStaffline.Scale;
             let nextShiftLastMeasure: GraphicalMeasure = this.findLastStafflineMeasure(nextShiftStaffline);
             if (!nextShiftLastMeasure) {
               // nothing on this staff in this system (e.g. a measure of only grace notes on another staff, split off to
@@ -2446,18 +2454,24 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       endVfVoiceEntry = startVfVoiceEntry;
       // TODO maybe not best way to handle this. sample/situation where value is undefined unclear.
     }
+    if (!startVfVoiceEntry.parentStaffEntry.parentMeasure.ParentMusicSystem ||
+        !endVfVoiceEntry.parentStaffEntry.parentMeasure.ParentMusicSystem) {
+      return;
+    }
     let headroom: number;
     let trillStartX: number = 0;
     let trillEndX: number = 0;
     let trillSkyline: number = Infinity;
     let trillWavyLineBottom: number = Infinity;
-    const TRILL_HEIGHT: number = 1.85;
+    // the trill mark and the wavy line scale with the staff. Vexflow counts lines in the stave's line distance: units / scale.
+    const scale: number = parentStaffline.Scale;
+    const TRILL_HEIGHT: number = 1.85 * scale;
 
     let startX: number = startVfVoiceEntry.PositionAndShape.AbsolutePosition.x + startVfVoiceEntry.PositionAndShape.BorderLeft;
     if (startVfVoiceEntry.parentVoiceEntry?.OrnamentContainer?.GetOrnament === OrnamentEnum.Trill) {
       trillStartX = startX;
       //Width of trill mark
-      startX += 2;
+      startX += 2 * scale;
       trillEndX = startX;
       //Since the trill mark is not managed or calculated by our bounding boxes, we have to get the location this way
       //Also at this point the skyline has already been updated with the trill mark. So we can't determine if it should go lower
@@ -2470,13 +2484,13 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     let stopX: number = undefined;
     //If the end of the line is the last note in the measure, go all the way to the end of the stave
     if(vfVibratoBracket.ToEndOfStopStave) {
-      //vexflow backs off by 1 unit (10 pixels) from stave edge
+      //vexflow backs off by 1 unit (10 pixels) from stave edge, scaled with the staff
       stopX = endVfVoiceEntry.parentStaffEntry.parentMeasure.PositionAndShape.AbsolutePosition.x +
-        endVfVoiceEntry.parentStaffEntry.parentMeasure.PositionAndShape.BorderRight - 1;
+        endVfVoiceEntry.parentStaffEntry.parentMeasure.PositionAndShape.BorderRight - 1 * scale;
     } else if (vfVibratoBracket.nextVfVoiceEntry) {
       //Up to the next note, in front of its modifiers (in its bounding box). Vexflow backs off by 0.5 units (5 pixels)
       const nextNoteBox: BoundingBox = vfVibratoBracket.nextVfVoiceEntry.PositionAndShape;
-      stopX = nextNoteBox.AbsolutePosition.x + nextNoteBox.BorderLeft - 0.5;
+      stopX = nextNoteBox.AbsolutePosition.x + nextNoteBox.BorderLeft - 0.5 * scale;
     } else {
       stopX = endVfVoiceEntry.PositionAndShape.AbsolutePosition.x + endVfVoiceEntry.PositionAndShape.BorderRight;
       //Take into account in-staff clefs associated with the staff entry (they modify the bounding box position)
@@ -2496,11 +2510,11 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       //   about its bottom: so what's higher than that is in its way too, e.g. notes with ledger lines or a measure number.
       //   Not the trill mark itself, though, which the skyline still has after trillEndX (its glyph is centered on the note head):
       //   so from 1 unit further on.
-      headroom = startX + 1 < stopX ? parentStaffline.SkyBottomLineCalculator.getSkyLineMinInRange(startX + 1, stopX) : Infinity;
+      headroom = startX + 1 * scale < stopX ? parentStaffline.SkyBottomLineCalculator.getSkyLineMinInRange(startX + 1 * scale, stopX) : Infinity;
     }
     // The line at which Vexflow draws the bracket as with its stave's text position at y (relative to the staffline): it counts
     //   the line from the stave's text position (Stave.getYForTopText()), and the bracket's default line is 1.
-    const bracketLineAt: (y: number) => number = (y: number): number => 1 - startStave.options.top_text_position - y;
+    const bracketLineAt: (y: number) => number = (y: number): number => 1 - startStave.options.top_text_position - y / scale;
     //If somewhere in our wavy line path we have to render higher than where the trill mark is set...
     if (headroom < trillWavyLineBottom) {
       // Raises the bracket and the trill mark by themselves, not by raising the text position of the start and end staves: that
@@ -2508,7 +2522,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       //   the skyline didn't have them (see VexFlowOctaveShift.getTextBracket()).
       vfVibratoBracket.line = bracketLineAt(headroom);
       if (trillStartX !== trillEndX) {
-        this.raiseTrillMark(startVfVoiceEntry, startStave.getYForLine(headroom));
+        this.raiseTrillMark(startVfVoiceEntry, startStave.getYForLine(headroom / scale));
       }
       //A decent enough approximation. Better than recalculating via Canvas or SVG sampling
       parentStaffline.SkyBottomLineCalculator.updateSkyLineInRange(trillStartX, trillEndX, headroom - TRILL_HEIGHT);
@@ -2518,7 +2532,9 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     }
     //Update skyline to include height of the wavy line
     headroom -= vfVibratoBracket.PositionAndShape.Size.height;
-    parentStaffline.SkyBottomLineCalculator.updateSkyLineInRange(startX, stopX, headroom);
+    if (startX <= stopX) {
+      parentStaffline.SkyBottomLineCalculator.updateSkyLineInRange(startX, stopX, headroom);
+    }
   }
 
   /**
@@ -2541,6 +2557,14 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     trill.setYShift((trill.y_shift ?? 0) + raisedBottom - bottom);
   }
 
+  private pedalLineToY(line: number, staffLine: StaffLine): number {
+    return (line + 3 + (staffLine.StaffLines.length - 1)) * staffLine.Scale;
+  }
+
+  private pedalYToLine(y: number, staffLine: StaffLine): number {
+    return y / staffLine.Scale - 3 - (staffLine.StaffLines.length - 1);
+  }
+
   /**
    * Places a pedal below its staff line: at the height of the other pedals of the staff line (they are drawn at one height,
    * the lowest one any of them needs), and below what is above its signs (Ped., *) and its line, e.g. a beam below the staff.
@@ -2549,14 +2573,16 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
    */
   private calculatePedalSkyBottomLine(vfPedal: VexFlowPedal, parentStaffline: StaffLine): void {
       const pedalMarking: any = vfPedal.getPedalMarking();
+      // VexFlow counts lines in the stave's line distance: units / scale
+      const scale: number = parentStaffline.Scale;
       //VF adds 3 lines to whatever the pedal line is set to.
       //VF also measures from the bottom line, whereas our bottom line is from the top staff line
-      const yLineForPedalMarking: number = (pedalMarking.line + 3 + (parentStaffline.StaffLines.length - 1));
-      let footroom: number = (parentStaffline.StaffLines.length - 1);
+      const yLineForPedalMarking: number = this.pedalLineToY(pedalMarking.line, parentStaffline);
+      let footroom: number = (parentStaffline.StaffLines.length - 1) * scale;
       //Find the highest foot room in our staffline
       for (const otherPedal of parentStaffline.Pedals) {
         const otherPedalMarking: any = (otherPedal as VexFlowPedal).getPedalMarking();
-        const yLineForOtherPedalMarking: number = (otherPedalMarking.line + 3 + (parentStaffline.StaffLines.length - 1));
+        const yLineForOtherPedalMarking: number = this.pedalLineToY(otherPedalMarking.line, parentStaffline);
         footroom = Math.max(yLineForOtherPedalMarking, footroom);
       }
       const ranges: { signs: number[][], line: number[] } = this.getPedalXRanges(vfPedal, pedalMarking);
@@ -2564,7 +2590,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       //   the one below the staff), the Ped. sign signHeight tall, the * sign a bit less.
       //   So a sign's top is this far above the footroom, which has to be at least this far below the bottom line under the sign.
       const signHeight: number = pedalMarking.render_options.glyph_point_size / 20; // 2 units
-      const signTopAboveFootroom: number = signHeight - 1 + this.rules.PedalSignMarginToBottomLine;
+      const signTopAboveFootroom: number = signHeight - scale + this.rules.PedalSignMarginToBottomLine * scale;
       for (const [startX, stopX] of ranges.signs) {
         footroom = Math.max(parentStaffline.SkyBottomLineCalculator.getBottomLineMaxInRange(startX, stopX) + signTopAboveFootroom, footroom);
       }
@@ -2584,15 +2610,15 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         //or the bottom line. Use that as the render height of both staves
         footroom = Math.max(footroom, yLineForPedalMarking + bracketHeight);
       }
-      vfPedal.setLine(footroom - 3 - (parentStaffline.StaffLines.length - 1));
+      vfPedal.setLine(this.pedalYToLine(footroom, parentStaffline));
       //If our current pedal is below the other pedals in this staffline, set them all to this height
       for (const otherPedal of parentStaffline.Pedals) {
         const vfOtherPedal: VexFlowPedal = otherPedal as VexFlowPedal;
         const otherPedalMarking: any = vfOtherPedal.getPedalMarking();
-        const yLineForOtherPedalMarking: number = (otherPedalMarking.line + 3 + (parentStaffline.StaffLines.length - 1));
+        const yLineForOtherPedalMarking: number = this.pedalLineToY(otherPedalMarking.line, parentStaffline);
         //Only do these changes if current footroom is higher
         if (footroom > yLineForOtherPedalMarking) {
-          vfOtherPedal.setLine(footroom - 3 - (parentStaffline.StaffLines.length - 1));
+          vfOtherPedal.setLine(this.pedalYToLine(footroom, parentStaffline));
         }
       }
   }
@@ -2615,6 +2641,8 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       const PEDAL_STYLES_ENUM: any = Vex.Flow.PedalMarking.Styles;
       //VF Uses a margin offset for rendering. Take this into account
       const pedalMarkingMarginXOffset: number = pedalMarking.render_options.text_margin_right / 10;
+      // the signs and their offsets scale with the staff
+      const signScale: number = pedalMarking.render_options.staff_scale;
       //TODO: Most of this should be in the bounding box calculation
       let startX: number = vfPedal.startVfVoiceEntry.PositionAndShape.AbsolutePosition.x - pedalMarkingMarginXOffset;
       const startsWithSign: boolean = pedalMarking.style === PEDAL_STYLES_ENUM.MIXED ||
@@ -2630,11 +2658,11 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         startX = firstMeasure.PositionAndShape.AbsolutePosition.x + (stave.getNoteStartX() - stave.getX()) / 10;
         if (startsWithSign) {
           // its Ped. sign there, as at a note
-          startX -= 1;
+          startX -= 1 * signScale;
         }
       } else if (startsWithSign || pedalMarking.style === PEDAL_STYLES_ENUM.TEXT) {
         //Accomodate the Ped. sign
-        startX -= 1;
+        startX -= 1 * signScale;
       }
       const signs: number[][] = [];
       if (pedalMarking.ContinuationSign) {
@@ -2644,7 +2672,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       if (vfPedal.EndSymbolPositionAndShape) {
         if (vfPedal.DepressText !== " ") {
           //Width of the Ped. symbol
-          signs.push([startX, startX + 3.4]);
+          signs.push([startX, startX + 3.4 * signScale]);
         }
         if (vfPedal.ReleaseText !== " ") {
           let startX2: number = endBbox.AbsolutePosition.x - pedalMarkingMarginXOffset;
@@ -2653,12 +2681,12 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
             startX2 += pedalMarking.getChangeReleaseXShift() / 10;
           }
           //Width of * symbol
-          signs.push([startX2, startX2 + 1.5]);
+          signs.push([startX2, startX2 + 1.5 * signScale]);
         }
         return { signs, line: undefined };
       }
       if (startsWithSign) {
-        signs.push([startX, startX + 3.4]);
+        signs.push([startX, startX + 3.4 * signScale]);
       }
       let stopX: number = undefined;
       if(pedalMarking.EndsStave){
@@ -2708,7 +2736,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         for (const pedal of staffLine.Pedals) {
           const vfPedal: VexFlowPedal = pedal as VexFlowPedal;
           const pedalMarking: any = vfPedal.getPedalMarking();
-          const footroom: number = pedalMarking.line + 3 + (staffLine.StaffLines.length - 1);
+          const footroom: number = this.pedalLineToY(pedalMarking.line, staffLine);
           const ranges: { signs: number[][], line: number[] } = this.getPedalXRanges(vfPedal, pedalMarking);
           // a sign's bottom is at footroom + 1, see calculatePedalSkyBottomLine()
           const signHeight: number = pedalMarking.render_options.glyph_point_size / 20;
@@ -2776,7 +2804,10 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       // an integer boundary would lose a whole unit of headroom to the ceil (e.g. ceil(-0.97) = 0,
       // putting the octave bracket into the note, see test_octaveshift_extragraphicalmeasure).
       // The tolerance is smaller than the pixel-based values' granularity (0.1), so their results are unchanged.
-      const headroom: number = Math.ceil(parentStaffline.SkyBottomLineCalculator.getSkyLineMinInRange(startX, stopX) - 0.05);
+      // in whole staff spaces of the scaled staff: the bracket goes a staff space above this
+      const scale: number = parentStaffline.Scale;
+      const skyLineMin: number = parentStaffline.SkyBottomLineCalculator.getSkyLineMinInRange(startX, stopX);
+      const headroom: number = Math.ceil(skyLineMin / scale - 0.05) * scale;
       if (headroom === Infinity) { // will cause Vexflow error
         return;
       }
