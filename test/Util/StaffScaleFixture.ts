@@ -103,6 +103,23 @@ export function recordingContext(overrides: ContextOverrides = {}): { calls: { [
     return { calls, context };
 }
 
+/** The extents [left, right] in px of the repeat dots of a barline of the measure as drawn. */
+export function repeatDotExtents(measure: VexFlowMeasure, barline: any): [number, number][] {
+    const stave: any = measure.getVFStave(); // any = VF.Stave
+    const { calls, context } = recordingContext();
+    const originalContext: any = stave.context;
+    stave.context = context;
+    try {
+        barline.draw(stave);
+    } finally {
+        stave.context = originalContext;
+    }
+    if (calls.arc.length === 0) {
+        throw new Error(`measure ${measure.MeasureNumber}: no repeat dots drawn at its barline`);
+    }
+    return calls.arc.map(([x, , radius]: number[]) => [x - radius, x + radius]);
+}
+
 /** The optional parts of a MusicXML note built by note(). */
 export interface NoteOptions {
     /** Adds an <alter> and the <accidental> of that alter (-1 flat, 0 natural, 1 sharp). */

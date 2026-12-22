@@ -1,5 +1,6 @@
 import { expect } from "vitest";
-import { StaffScaleFixture } from "../../Util/StaffScaleFixture";
+import Vex from "vexflow";
+import { StaffScaleFixture, repeatDotExtents } from "../../Util/StaffScaleFixture";
 import { PointF2D } from "../../../src/Common/DataObjects/PointF2D";
 import { GraphicalStaffEntry } from "../../../src/MusicalScore/Graphical/GraphicalStaffEntry";
 import { GraphicalNote } from "../../../src/MusicalScore/Graphical/GraphicalNote";
@@ -20,6 +21,25 @@ describe("Staff scale: whole-measure rests", () => {
             fixture.rescale([1, scale]);
             offsets().forEach((offset, i) => expect(offset).to.be.closeTo(baseline[i], 0.5));
         }
+    });
+    it("clears backward repeat dots at scales 1,4", async () => {
+        await fixture.loadScaled("test_repeat_jumps_at_measure_start.musicxml", [1, 4]);
+        let checked: number = 0;
+        for (const measure of fixture.measuresOfStaff(1)) {
+            if (measure.getEndBarline().getType() !== Vex.Flow.Barline.type.REPEAT_END) {
+                continue;
+            }
+            const dotLeft: number = Math.min(...repeatDotExtents(measure, measure.getEndBarline()).map(([left]) => left));
+            for (const voice of measure.staffEntries.flatMap(entry => entry.graphicalVoiceEntries)) {
+                const vf: any = (voice as any).vfStaveNote;
+                if (vf?.isCenterAligned()) {
+                    const clearance: number = dotLeft - vf.getNoteHeadEndX();
+                    expect(clearance, `measure ${measure.MeasureNumber}: the whole rest's clearance from the repeat dots`).to.be.greaterThan(0);
+                    checked++;
+                }
+            }
+        }
+        expect(checked).to.be.greaterThan(0);
     });
     for (const scale of [0.25, 1, 2, 4]) {
         it(`finds whole rests at their drawn centres at scale ${scale}`, async () => {
