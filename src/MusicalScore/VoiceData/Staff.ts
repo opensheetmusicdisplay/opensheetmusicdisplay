@@ -37,7 +37,7 @@ export class Staff {
      *  It scales the line distance and everything on and around the staff, including the distances to the neighbouring
      *  staves. The notes' x positions stay those of the system. Voltas, rehearsal marks, repetition instructions,
      *  metronome marks and tempo texts keep their size. Line thicknesses don't scale.
-     *  See getEffectiveScale() for the clamped value.
+     *  Takes effect with the next render(). See getEffectiveScale() for the clamped value.
      */
     public Scale: number;
     /** The last <staff-details><staff-size> from the MusicXML in percent, or undefined. The scaling attribute if given
