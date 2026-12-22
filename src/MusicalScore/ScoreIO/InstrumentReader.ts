@@ -259,7 +259,14 @@ export class InstrumentReader {
                 const staffSize: number = this.readPositiveNumber(staffSizeNode.attribute("scaling")?.value) ??
                   this.readPositiveNumber(staffSizeNode.value);
                 if (staffSize !== undefined) {
-                  staff.StaffSizeXML = staffSize;
+                  // the sheet gets the measure after it's read, so its index is the number of measures before it
+                  const measureIndex: number = this.musicSheet.SourceMeasures.length;
+                  const lastChange: { measureIndex: number, size: number } = staff.StaffSizeXMLChanges[staff.StaffSizeXMLChanges.length - 1];
+                  if (lastChange?.measureIndex === measureIndex) {
+                    lastChange.size = staffSize; // the last one in a measure wins
+                  } else {
+                    staff.StaffSizeXMLChanges.push({ measureIndex, size: staffSize });
+                  }
                 }
               }
               const staffLinesNode: IXmlElement = staffDetailsNode.element("staff-lines");

@@ -102,7 +102,7 @@ describe("Staff scale (Staff.Scale, EngravingRules.StaffSizeFromXML)", () => {
             const xml: Document = TestUtils.getScore("test_staff_size_60_lyrics_dynamics.musicxml").cloneNode(true) as Document;
             xml.querySelector("staff-size").textContent = value;
             await osmd.load(xml);
-            expect(osmd.Sheet.Staves[0].StaffSizeXML).to.equal(undefined);
+            expect(osmd.Sheet.Staves[0].StaffSizeXMLChanges).to.deep.equal([]);
         });
     }
 
@@ -133,7 +133,8 @@ describe("Staff scale (Staff.Scale, EngravingRules.StaffSizeFromXML)", () => {
                     size.setAttribute("scaling", scaling as string);
                 }
                 await osmd.load(xml);
-                expect(osmd.Sheet.Staves[0].StaffSizeXML, `scaling=${scaling}, value ${value}`).to.equal(expected);
+                expect(osmd.Sheet.Staves[0].StaffSizeXMLChanges.map(change => change.size), `scaling=${scaling}, value ${value}`)
+                    .to.deep.equal(expected === undefined ? [] : [expected]);
             }
         });
     }
@@ -145,7 +146,7 @@ describe("Staff scale (Staff.Scale, EngravingRules.StaffSizeFromXML)", () => {
         expect(staffLines().map(line => line.PositionAndShape.RelativePosition.y)).to.deep.equal([0, 10.4]);
         const tab: Staff = osmd.Sheet.Staves[0];
         tab.Scale = 0.5;
-        tab.StaffSizeXML = 60;
+        tab.StaffSizeXMLChanges = [{ measureIndex: 0, size: 60 }];
         osmd.EngravingRules.StaffSizeFromXML = true;
         expect(tab.getEffectiveScale(osmd.EngravingRules)).to.equal(1);
         tab.Scale = undefined;
@@ -168,7 +169,7 @@ describe("Staff scale (Staff.Scale, EngravingRules.StaffSizeFromXML)", () => {
         osmd.EngravingRules.StaffSizeFromXML = true;
         await osmd.load(TestUtils.getScore("test_staff_scale_mixed_tab.musicxml"));
         const staff: Staff = osmd.Sheet.Staves[0];
-        expect(staff.StaffSizeXML).to.equal(50);
+        expect(staff.StaffSizeXMLChanges.map(change => change.size)).to.deep.equal([50]);
         expect(staff.hasTabClef).to.equal(true);
         expect(staff.getEffectiveScale(osmd.EngravingRules)).to.equal(1);
         osmd.render();
@@ -218,8 +219,8 @@ describe("Staff scale (Staff.Scale, EngravingRules.StaffSizeFromXML)", () => {
     }
 
     it("reads <staff-size>, but draws all staves in the same size by default", () => {
-        expect(osmd.Sheet.Staves[0].StaffSizeXML).to.equal(60);
-        expect(osmd.Sheet.Staves[1].StaffSizeXML).to.equal(undefined);
+        expect(osmd.Sheet.Staves[0].StaffSizeXMLChanges).to.deep.equal([{ measureIndex: 0, size: 60 }]);
+        expect(osmd.Sheet.Staves[1].StaffSizeXMLChanges).to.deep.equal([]);
         osmd.render();
         const [small, normal] = staffLines();
         expect(small.Scale).to.equal(1);
