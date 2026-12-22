@@ -35,8 +35,8 @@ export class Staff {
     /** The staff's size relative to the other staves (1 = 100%, 0.6 = 60%). Undefined (the default), 0, negative or NaN
      *  means unset: the XML size with EngravingRules.StaffSizeFromXML, else 1.
      *  It scales the line distance and everything on and around the staff, including the distances to the neighbouring
-     *  staves. The notes' x positions stay those of the system. Voltas, rehearsal marks, repetition instructions,
-     *  metronome marks and tempo texts keep their size. Line thicknesses don't scale.
+     *  staves. The notes' x positions stay those of the system. Voltas, rehearsal marks, repetition instructions and
+     *  metronome marks keep their size and their distance above the staff, tempo texts their size. Line thicknesses don't scale.
      *  Takes effect with the next render(). See getEffectiveScale() for the clamped value.
      */
     public Scale: number;

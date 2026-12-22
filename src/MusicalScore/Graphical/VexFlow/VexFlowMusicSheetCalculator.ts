@@ -2972,6 +2972,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     // default drawing band of staverepetition.js, relative to the top staff line:
     //   the text baseline is at getYForTopText(5) + 25 + 5 = 3 units above the top staff line (plus y_shift),
     //   glyphs are anchored similarly, so the drawn objects roughly span [-4.5, -2.5] units
+    //   Also on a scaled staff, see Stave.getYForTopTextUnscaled().
     const yShiftUnits: number = ((repetition as any).y_shift ?? 0) / unitInPixels; // -RepetitionSymbolsYOffset, see addWordRepetition
     const defaultTop: number = -4.5 + yShiftUnits;
     const defaultBottom: number = -2.5 + yShiftUnits;

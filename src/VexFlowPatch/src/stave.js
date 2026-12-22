@@ -333,6 +333,18 @@ export class Stave extends Element {
     return this.getYForLine(-l - this.options.top_text_position);
   }
 
+  // VexFlowPatch: getYForTopText() at its scale 1 distance above the top line. System-level marks (voltas, rehearsal
+  //   marks, repetition instructions) keep their size and distance on a scaled staff, and OSMD's skyline expects them there.
+  getYForTopTextUnscaled(line) {
+    const y = this.getYForTopText(line);
+    const scale = this.getStaffScale();
+    if (scale === 1) {
+      return y;
+    }
+    const l = line || 0;
+    return y + (l + this.options.top_text_position) * this.options.spacing_between_lines_px * (1 - 1 / scale);
+  }
+
   getYForBottomText(line) {
     const l = line || 0;
     return this.getYForLine(this.options.bottom_text_position + l);
