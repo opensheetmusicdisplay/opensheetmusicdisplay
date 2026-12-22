@@ -343,6 +343,15 @@ export class Formatter {
     };
 
     this.voices = [];
+
+    // VexFlowPatch: scale of the tick contexts' padding, set by GraceNoteGroup and NoteSubGroup on a scaled staff
+    this.tickContextPaddingScale = 1;
+  }
+
+  // VexFlowPatch: sets the padding scale for tick contexts created from now on
+  setTickContextPaddingScale(scale) {
+    this.tickContextPaddingScale = scale;
+    return this;
   }
 
   // Find all the rests in each of the `voices` and align them
@@ -425,6 +434,10 @@ export class Formatter {
 
     contexts.array.forEach(context => {
       context.tContexts = contexts.array;
+      // VexFlowPatch: see setTickContextPaddingScale()
+      if (this.tickContextPaddingScale !== 1) {
+        context.setPadding(3 * this.tickContextPaddingScale); // 3: TickContext's default padding
+      }
     });
 
     this.totalTicks = voices[0].getTicksUsed().clone();

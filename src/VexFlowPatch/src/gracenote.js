@@ -11,8 +11,9 @@ export class GraceNote extends StaveNote {
 
   constructor(note_struct) {
     super(Object.assign(note_struct, {
-      glyph_font_scale: Flow.DEFAULT_NOTATION_FONT_SCALE * GraceNote.SCALE,
-      stroke_px: GraceNote.LEDGER_LINE_OFFSET,
+      // VexFlowPatch: scale the grace note with the staff
+      glyph_font_scale: Flow.DEFAULT_NOTATION_FONT_SCALE * GraceNote.SCALE * (note_struct.staff_scale || 1),
+      stroke_px: GraceNote.LEDGER_LINE_OFFSET * (note_struct.staff_scale || 1), // VexFlowPatch: ledger line overhang
     }));
     this.setAttribute('type', 'GraceNote');
 
@@ -25,13 +26,20 @@ export class GraceNote extends StaveNote {
   }
 
   getStemExtension() {
-    if (this.stem_extension_override != null) {
-      return this.stem_extension_override;
-    }
-
     const glyph = this.getGlyph();
     if (glyph) {
-      let ret = super.getStemExtension();
+      let ret;
+      if (this.stemExtensionOverride != null) {
+        // VexFlowPatch: a setStemLength() override, scaled below like the glyph's extension. It is in px of the scaled
+        //   staff, and staveNoteScale applies the staff scale again, so divide it out here.
+        const staffScale = this.getStaffScale();
+        ret = staffScale === 1
+          ? this.stemExtensionOverride
+          : (Stem.HEIGHT + this.stemExtensionOverride) / staffScale - Stem.HEIGHT;
+      } else {
+        // VexFlowPatch: skip StemmableNote's staff scale, staveNoteScale already has it
+        ret = this.getStemDirection() === 1 ? glyph.stem_up_extension : glyph.stem_down_extension;
+      }
       if (glyph.stem) {
         const staveNoteScale = this.getStaveNoteScale();
         ret = ((Stem.HEIGHT + ret) * staveNoteScale) - Stem.HEIGHT;
@@ -127,7 +135,8 @@ export class GraceNote extends StaveNote {
 
       const ctx = this.context;
       ctx.save();
-      ctx.setLineWidth(1 * offsetScale); // FIXME: use more appropriate value.
+      // VexFlowPatch: divide the staff scale out of offsetScale. The slash gets longer, not thicker.
+      ctx.setLineWidth(1 * offsetScale / this.getStaffScale()); // FIXME: use more appropriate value.
       ctx.beginPath();
       ctx.moveTo(slashBBox.x1, slashBBox.y1);
       ctx.lineTo(slashBBox.x2, slashBBox.y2);

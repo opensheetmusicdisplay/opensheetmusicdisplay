@@ -136,7 +136,10 @@ export class StaveNote extends StemmableNote {
       const line = props[0].line;
       let minL = props[props.length - 1].line;
       const stemDirection = notes[i].getStemDirection();
-      const stemMax = notes[i].getStemLength() / 10;
+      // VexFlowPatch: in lines of the note's staff, 10 * staff scale apart. The stem px scale with the staff
+      //   (StemmableNote.getStemExtension()), the minimum is in lines already. Round off float error on a scaled staff.
+      const stemMax = Flow.stabiliseScaled(
+        notes[i].getStemLength() / (10 * notes[i].getStaffScale()), notes[i].getStaffScale());
       const stemMin = notes[i].getStemMinumumLength() / 10;
 
       let maxL;
@@ -222,7 +225,8 @@ export class StaveNote extends StemmableNote {
           stemDelta = Math.abs(noteU.line - (noteL.maxLine + 0.5));
           stemDelta = Math.max(stemDelta, noteU.stemMin);
           noteU.minLine = noteU.line - stemDelta;
-          noteU.note.setStemLength(stemDelta * 10);
+          // VexFlowPatch: lines to px of the note's staff
+          noteU.note.setStemLength(stemDelta * 10 * noteU.note.getStaffScale());
         }
       }
       if (noteU.minLine <= noteL.maxLine + lineSpacing) {
@@ -259,7 +263,8 @@ export class StaveNote extends StemmableNote {
                   foundDots++;
                   //offset dot(s) above the shifted note
                   //lines + 1 to negative pixels
-                  modifier.setYShift(-10 * (noteL.maxLine - noteU.line + 1));
+                  // VexFlowPatch: px of the note's staff
+                  modifier.setYShift(-10 * (noteL.maxLine - noteU.line + 1) * noteU.note.getStaffScale());
                   if (foundDots === noteU.note.dots) {
                     break;
                   }
@@ -307,7 +312,8 @@ export class StaveNote extends StemmableNote {
               //   don't appear to include both notes (p. 53): move the stem-up note a little to the right. Not where the
               //   notes share or interleave keys (gap <= 0): only 4 px apart, the two heads of a key both have, or of a
               //   second, would overlap.
-              noteU.note.setXShift(4);
+              // VexFlowPatch: scale the gap with the staff
+              noteU.note.setXShift(4 * noteU.note.getStaffScale());
             }
           }
           //Very close whole notes
@@ -327,7 +333,8 @@ export class StaveNote extends StemmableNote {
         stemDelta = Math.abs(noteM.line - (noteL.maxLine + 0.5));
         stemDelta = Math.max(stemDelta, noteM.stemMin);
         noteM.minLine = noteM.line - stemDelta;
-        noteM.note.setStemLength(stemDelta * 10);
+        // VexFlowPatch: lines to px of the note's staff
+        noteM.note.setStemLength(stemDelta * 10 * noteM.note.getStaffScale());
       }
     }
 
@@ -343,7 +350,8 @@ export class StaveNote extends StemmableNote {
           // center middle voice rest between the upper and lower voices
           centerRest(noteM, noteU, noteL);
         } else {
-          xShift = voiceXShift + 3;    // shift middle rest right
+          // VexFlowPatch: scale the gap with the staff
+          xShift = voiceXShift + 3 * noteM.note.getStaffScale();    // shift middle rest right
           noteM.note.setXShift(xShift);
         }
         // format complete
@@ -419,12 +427,13 @@ export class StaveNote extends StemmableNote {
     if (!isUnisonWithNeighbour && moveLower) {
       noteL.note.setXShift(Math.max(voiceXShift, noteM.note.getGlyphWidth())); // clear of the middle note's head
     } else if (!isUnisonWithNeighbour && (intersectsUpper || intersectsLower)) {
-      let noteMShift = voiceXShift + 3;      // shift middle note right
+      // VexFlowPatch: scale the gaps with the staff
+      let noteMShift = voiceXShift + 3 * noteM.note.getStaffScale();      // shift middle note right
       // VexFlowPatch: the upper and the lower note, left on the beat, can be crossed voices too: then move the lower
       //   one a little to the right, as in the two-voice path, and the middle note further.
       if (crossedStemsCollide(noteU, noteL)) {
-        noteL.note.setXShift(4);
-        noteMShift += 3;
+        noteL.note.setXShift(4 * noteL.note.getStaffScale());
+        noteMShift += 3 * noteM.note.getStaffScale();
       }
       noteM.note.setXShift(noteMShift);
     }
@@ -540,6 +549,7 @@ export class StaveNote extends StemmableNote {
     Vex.Merge(this.render_options, {
       // font size for note heads and rests
       glyph_font_scale: noteStruct.glyph_font_scale || Flow.DEFAULT_NOTATION_FONT_SCALE,
+      staff_scale: noteStruct.staff_scale || 1, // VexFlowPatch: see Note.getStaffScale()
       // number of stroke px to the left and right of head
       stroke_px: noteStruct.stroke_px || StaveNote.DEFAULT_LEDGER_LINE_OFFSET,
     });
@@ -645,6 +655,7 @@ export class StaveNote extends StemmableNote {
         stem_direction: stemDirection,
         custom_glyph_code: noteProps.code,
         glyph_font_scale: this.render_options.glyph_font_scale,
+        staff_scale: this.getStaffScale(), // VexFlowPatch: for slash heads
         x_shift: noteProps.shift_right,
         stem_up_x_offset: noteProps.stem_up_x_offset,
         stem_down_x_offset: noteProps.stem_down_x_offset,
@@ -935,11 +946,13 @@ export class StaveNote extends StemmableNote {
     if (position === LEFT) {
       // extra_left_px
       // FIXME: What are these magic numbers?
-      x = -1 * 2;
+      // VexFlowPatch: scale the gap to the accidentals with the staff
+      x = -1 * 2 * this.getStaffScale();
     } else if (position === RIGHT) {
       // extra_right_px
       // FIXME: What is this magical +2?
-      x = this.getGlyphWidth() + this.x_shift + 2;
+      // VexFlowPatch: scale the gap to the dots with the staff
+      x = this.getGlyphWidth() + this.x_shift + 2 * this.getStaffScale();
 
       if (this.stem_direction === Stem.UP && this.hasFlag() &&
         (options.forceFlagRight || isInnerNoteIndex(this, index))) {
@@ -1210,9 +1223,10 @@ export class StaveNote extends StemmableNote {
       render_options: { glyph_font_scale, stroke_px },
       context: ctx,
     } = this;
-    // VexFlowPatch: the ledger lines follow the size of the note head: its glyph_font_scale (smaller for grace and cue notes),
-    //   where VexFlow took the width of a normal size note head.
-    const headWidth = glyph.getWidth(glyph_font_scale);
+    // VexFlowPatch: the ledger lines follow the size of the note head: its glyph_font_scale (smaller for grace and cue notes,
+    //   and on a staff drawn in another size, OSMD's Staff.Scale), where VexFlow took the width of a normal size note head.
+    //   (The overhang on each side, stroke_px, is set for the staff's scale where the note is created.)
+    const headWidth = glyph.getWidth(glyph_font_scale, this.getStaffScale()); // VexFlowPatch: staff scale for slash heads
 
     const width = headWidth + (stroke_px * 2);
     const doubleWidth = 2 * (headWidth + stroke_px) - (Stem.WIDTH / 2);
@@ -1312,11 +1326,12 @@ export class StaveNote extends StemmableNote {
       const noteStemHeight = stem.getHeight();
       const flagX = this.getStemX();
       // FIXME: What's with the magic +/- 2
+      // VexFlowPatch: scale with the staff, not with the flag glyph
       const flagY = this.getStemDirection() === Stem.DOWN
         // Down stems have flags on the left
-        ? y_top - noteStemHeight + 2
+        ? y_top - noteStemHeight + 2 * this.getStaffScale()
         // Up stems have flags on the eft.
-        : y_bottom - noteStemHeight - 2;
+        : y_bottom - noteStemHeight - 2 * this.getStaffScale();
 
       // Draw the Flag
       ctx.openGroup('flag', null, { pointerBBox: true, mergeIntoChild: true }); // VexFlowPatch: mergeIntoChild, see SVGContext.openGroup()

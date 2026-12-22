@@ -215,13 +215,16 @@ export class Barline extends StaveModifier {
     stave.context.fillRect(x + x_shift, topY, 1, botY - topY);
     stave.context.fillRect(x - 2, topY, 3, botY - topY);
 
-    const dot_radius = 2;
+    // VexFlowPatch: scale the dots and their gap to the bars with the staff, not the bar thickness
+    const staffScale = stave.getStaffScale();
+    const dot_radius = 2 * staffScale;
 
     // Shift dots left or right
     if (begin) {
-      x_shift += 4;
+      // VexFlowPatch: 1 is the thin bar's width, then the scaled gap
+      x_shift += 1 + 3 * staffScale;
     } else {
-      x_shift -= 4;
+      x_shift -= 4 * staffScale;
     }
 
     const dot_x = (x + x_shift) + (dot_radius / 2);
