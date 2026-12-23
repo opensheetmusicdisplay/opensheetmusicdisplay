@@ -880,7 +880,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
 
       let currentSpacingToMeasureEnd: number;
       let spacingNeededToMeasureEnd: number;
-      const maxXInMeasure: number = oldMinimumStaffEntriesWidth * elongationFactorForMeasureWidth;
+      const maxXInMeasure: number = oldMinimumStaffEntriesWidth; // unstretched, like xPosition
 
       if (TextAlignment.IsCenterAligned(alignment)) {
         overlapAllowedIntoNextMeasure /= 4; // reserve space for overlap from next measure. its first note can't be spaced.
