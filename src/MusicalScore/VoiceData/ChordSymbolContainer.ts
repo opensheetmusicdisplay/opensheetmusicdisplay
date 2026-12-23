@@ -13,6 +13,11 @@ export class ChordSymbolContainer {
     private degrees: Degree[];
     private rules: EngravingRules;
     public Placement: PlacementEnum;
+    /** <harmony type="alternate">: stacked on the chord symbol before it on the same note instead of put next to it,
+     *  on the side that its own Placement says. */
+    public IsAlternate: boolean = false;
+    /** The <offset> of the <harmony> in divisions, 0 without one. An alternate with another offset isn't stacked. */
+    public Offset: number = 0;
 
     constructor(
         rootPitch: Pitch,

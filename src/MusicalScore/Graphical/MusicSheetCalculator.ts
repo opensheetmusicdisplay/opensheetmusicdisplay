@@ -1586,8 +1586,9 @@ export abstract class MusicSheetCalculator {
                                                                   skybottomcalculator.getSkyLineMinInRange(collisionStart, collisionEnd));
                                 }
                             }
-                            // the same distance to what is under them for all chord symbols of the staff entry:
-                            //   they are placed next to each other (VexFlowGraphicalSymbolFactory.createChordSymbols()), not stacked
+                            // the same distance to what is under them for all chord symbols of the staff entry. Most are placed next to
+                            //   each other (VexFlowGraphicalSymbolFactory.createChordSymbols()). An alternate one has the x position of
+                            //   the one before it, which is already in the sky (bottom) line, so it ends up over (under) that one.
                             let yShift: number = this.rules.ChordSymbolYOffset;
                             yShift += 0.1; // above is a bit closer to the notes than below ones for some reason
                             if (placement !== PlacementEnum.Below) {
@@ -1648,6 +1649,17 @@ export abstract class MusicSheetCalculator {
                 continue;
             }
             for (const graphicalChordContainer of staffEntry.graphicalChordContainers) {
+                const stackBase: GraphicalChordSymbolContainer = graphicalChordContainer.StackedOn;
+                if (stackBase) { // alternate chord symbol: where the one it is stacked on was put just before
+                    graphicalChordContainer.PositionAndShape.RelativePosition.x = stackBase.PositionAndShape.RelativePosition.x;
+                    graphicalChordContainer.PositionAndShape.Parent = stackBase.PositionAndShape.Parent;
+                    // the following chord symbols keep clear of the widest one of the stack
+                    if (graphicalChordContainer.GraphicalLabel.PositionAndShape.Size.width >
+                        previousChordContainer.GraphicalLabel.PositionAndShape.Size.width) {
+                        previousChordContainer = graphicalChordContainer;
+                    }
+                    continue;
+                }
                 // check for chord not over a note
                 if (staffEntry.graphicalVoiceEntries.length === 0 && staffEntry.relInMeasureTimestamp.RealValue > 0) {
                     // re-position (second chord symbol on whole measure rest)

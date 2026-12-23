@@ -114,6 +114,7 @@ export class ChordSymbolReader {
                 undefined, ChordSymbolEnum.none, bassPitch, degrees, musicSheet.Rules, placement
             );
             container.NumeralText = numeralString;
+            ChordSymbolReader.readStacking(xmlNode, container);
             return container;
         }
 
@@ -176,7 +177,17 @@ export class ChordSymbolReader {
             return undefined;
         }
 
-        return new ChordSymbolContainer(rootPitch, chordKind, bassPitch, degrees, musicSheet.Rules, placement);
+        const chordSymbol: ChordSymbolContainer = new ChordSymbolContainer(
+            rootPitch, chordKind, bassPitch, degrees, musicSheet.Rules, placement
+        );
+        ChordSymbolReader.readStacking(xmlNode, chordSymbol);
+        return chordSymbol;
+    }
+
+    /** Reads what decides whether the chord symbol is stacked on the one before it, see ChordSymbolContainer.IsAlternate. */
+    private static readStacking(xmlNode: IXmlElement, chordSymbol: ChordSymbolContainer): void {
+        chordSymbol.IsAlternate = xmlNode.attribute("type")?.value === "alternate";
+        chordSymbol.Offset = Number(xmlNode.element("offset")?.value ?? 0);
     }
 
     static readPlacement(node: IXmlElement): PlacementEnum {

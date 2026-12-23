@@ -1058,7 +1058,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       if (staffEntry.graphicalChordContainers.length > 0 && this.rules.RenderChordSymbols) {
         newElongationFactorForMeasureWidth =
           this.calculateElongationFactor(
-            staffEntry.graphicalChordContainers,
+            this.getChordSymbolColumns(staffEntry.graphicalChordContainers),
             staffEntry,
             lastChordEntryDict,
             oldMinimumStaffEntriesWidth,
@@ -1075,6 +1075,19 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       lastLyricEntryDict,
       lastChordEntryDict,
     };
+  }
+
+  /** The chord symbols that take up horizontal space: of stacked (alternate) chord symbols only the widest one. */
+  private getChordSymbolColumns(chordContainers: GraphicalChordSymbolContainer[]): GraphicalChordSymbolContainer[] {
+    const widest: Map<GraphicalChordSymbolContainer, GraphicalChordSymbolContainer> = new Map();
+    for (const chordContainer of chordContainers) {
+      const base: GraphicalChordSymbolContainer = chordContainer.StackedOn ?? chordContainer;
+      const current: GraphicalChordSymbolContainer = widest.get(base);
+      if (!current || chordContainer.PositionAndShape.Size.width > current.PositionAndShape.Size.width) {
+        widest.set(base, chordContainer);
+      }
+    }
+    return Array.from(widest.values());
   }
 
   public calculateMeasureWidthFromStaffEntries(measuresVertical: GraphicalMeasure[], oldMinimumStaffEntriesWidth: number): number {
