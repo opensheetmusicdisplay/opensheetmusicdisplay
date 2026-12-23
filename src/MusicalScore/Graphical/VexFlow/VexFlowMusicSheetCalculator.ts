@@ -12,6 +12,8 @@ import { FontStyles } from "../../../Common/Enums/FontStyles";
 import { VoiceEntry } from "../../VoiceData/VoiceEntry";
 import { GraphicalNote } from "../GraphicalNote";
 import { GraphicalStaffEntry } from "../GraphicalStaffEntry";
+import { GraphicalVoiceEntry } from "../GraphicalVoiceEntry";
+import { VexFlowMultiRestMeasure } from "./VexFlowMultiRestMeasure";
 import { GraphicalTie } from "../GraphicalTie";
 import { Tie } from "../../VoiceData/Tie";
 import { SourceMeasure } from "../../VoiceData/SourceMeasure";
@@ -1454,6 +1456,10 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
           //   (see calculateGraphicalContinuousDynamic(), also in MusicSheetCalculator)
         }
       } else if (graphicalContinuousDynamic.IsVerbal) {
+        const directiveX: number = continuousDynamic.IsDirective ? this.getDirectiveX(startMeasure) : undefined; // words
+        if (directiveX !== undefined) {
+          dynamicStartPosition.x = directiveX - graphicalContinuousDynamic.PositionAndShape.BorderMarginLeft;
+        }
         this.calculateGraphicalVerbalContinuousDynamic(graphicalContinuousDynamic, dynamicStartPosition);
       } else {
         log.warn("This continuous dynamic is not covered. measure" + multiExpression.SourceMeasureParent.MeasureNumber);
@@ -1488,6 +1494,36 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     } catch (e) {
       // a wedge whose calculation fails isn't drawn, instead of failing the whole render, see calculateDynamicExpressionsForMultiExpression()
     }
+  }
+
+  protected getDirectiveX(measure: GraphicalMeasure): number {
+    const stave: VF.Stave = (measure as VexFlowMeasure).getVFStave();
+    stave.getNoteStartX(); // formats the stave if necessary, which positions its modifiers
+    // the clef, key and time signature drawn at the start of the measure, in this order
+    const instructions: any[] = (stave as any).getModifiers((VF.StaveModifier as any).Position.BEGIN).filter((modifier: any): boolean =>
+      ["clefs", "keysignatures", "timesignatures"].includes(modifier.getCategory()) && modifier.getWidth() > 0 && !modifier.hidden);
+    // At a system start, the words aren't aligned with the clef or key, even a new one: they would cover the measure number,
+    //   and the layout repeats them there anyway.
+    const isSystemStart: boolean = measure.ParentStaffLine?.Measures[0] === measure;
+    const instruction: any = instructions.find((modifier: any): boolean => modifier.getCategory() === "timesignatures") ??
+      (isSystemStart ? undefined : instructions[0]);
+    let x: number;
+    if (instruction) {
+      x = (instruction.getX() - stave.getX()) / unitInPixels;
+    } else {
+      const staffEntry: GraphicalStaffEntry = measure.staffEntries[0];
+      // A centered whole measure rest, a multiple measure rest or a note after a <forward> isn't at the start of the measure:
+      //   without another note there, use a first note's position.
+      const isAtStart: boolean = !(measure instanceof VexFlowMultiRestMeasure) && staffEntry?.relInMeasureTimestamp.RealValue === 0;
+      // Each note's own left side, e.g. of its accidental: the staff entry's also covers lyrics, and its voices can be displaced.
+      const lefts: number[] = (isAtStart ? staffEntry.graphicalVoiceEntries : [])
+        .map((voiceEntry: GraphicalVoiceEntry): any => (voiceEntry as VexFlowVoiceEntry).vfStaveNote)
+        .filter((note: any): boolean => note && !note.isCenterAligned() && note.getCategory() !== "gracenotes")
+        .map((note: any): number => (note.getAbsoluteX() - stave.getX() - note.getMetrics().modLeftPx -
+          note.getMetrics().extraLeftPx) / unitInPixels);
+      x = lefts.length > 0 ? Math.min(...lefts) : measure.beginInstructionsWidth + this.rules.RhythmRightMargin;
+    }
+    return measure.PositionAndShape.RelativePosition.x + x;
   }
 
   protected createMetronomeMark(metronomeExpression: InstantaneousTempoExpression): void {

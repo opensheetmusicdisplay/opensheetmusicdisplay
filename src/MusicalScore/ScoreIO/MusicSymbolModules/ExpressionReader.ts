@@ -293,6 +293,15 @@ export class ExpressionReader {
                 } else {
                     this.interpretWords(dirContentNode, text, currentMeasure, timestampFraction);
                 }
+                // Only words at the start of the measure: further in, they stay at their position. An own position of the
+                //   words (default-x, halign, justify) overrides the directive attribute.
+                if (this.lastWordsExpression && directionNode.attribute("directive")?.value === "yes" &&
+                    inSourceMeasureCurrentFraction.RealValue === 0 &&
+                    // not timestampFraction, which truncates a fractional offset like 0.5
+                    this.readDirectionTimestamp(offsetNode, inSourceMeasureCurrentFraction).RealValue === 0 &&
+                    !["default-x", "halign", "justify"].some((name: string): boolean => Boolean(dirContentNode.attribute(name)))) {
+                    this.lastWordsExpression.IsDirective = true;
+                }
                 continue;
             }
 
