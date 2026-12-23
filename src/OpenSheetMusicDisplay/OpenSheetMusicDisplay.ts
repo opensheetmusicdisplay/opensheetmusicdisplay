@@ -424,7 +424,7 @@ export class OpenSheetMusicDisplay {
      * Needed e.g. after changing a rule that applies when the graphic is created, like EngravingRules.RenderHiddenNotes.
      * A changed transposition (osmd.Sheet.Transpose, Instrument.Transpose, osmd.TransposeCalculator) or a voice shown or
      * hidden (Voice.Visible, Instrument.Visible) doesn't need it: render() creates the graphic again then, and keeps the
-     * cursors where they are.
+     * cursors where they are. The same goes for a changed Staff.Scale.
      */
     public updateGraphic(): void {
         // the draw range of the sheet into the rules, as render() does: the cursors start at its first measure. The rules can still have
@@ -463,10 +463,11 @@ export class OpenSheetMusicDisplay {
     /** Whether the graphic has to be created again before it's rendered: after a change of the transposition or of the
      *  visible voices, which apply when it's created (see GraphicalMusicSheet.TranspositionChanged and VoiceVisibilityChanged),
      *  or for a draw range that would divide the multiple rest measures otherwise (see MusicSheetCalculator.multiRestsFitDrawRange()).
+     *  Also after a staff scale change (StaffScaleChanged).
      *  @param drawRange the first and the last measure to draw (source measure indices, see getDrawRangeIndices())
      */
     private graphicOutdated(drawRange: [number, number]): boolean {
-        return this.graphic.TranspositionChanged || this.graphic.VoiceVisibilityChanged ||
+        return this.graphic.TranspositionChanged || this.graphic.VoiceVisibilityChanged || this.graphic.StaffScaleChanged ||
             !this.graphic.GetCalculator.multiRestsFitDrawRange(drawRange[0], drawRange[1]);
     }
 
@@ -535,6 +536,7 @@ export class OpenSheetMusicDisplay {
      *  see GraphicalMusicSheet.TranspositionChanged and VoiceVisibilityChanged. It does so too when the draw range
      *  (drawFromMeasureNumber, drawUpToMeasureNumber) begins or ends inside a multiple rest measure, which is divided there,
      *  or one was divided for the previous draw range (see MusicSheetCalculator.multiRestsFitDrawRange()).
+     *  The same goes for a changed Staff.Scale (GraphicalMusicSheet.StaffScaleChanged).
      */
     public render(): void {
         if (this.destroyed) {

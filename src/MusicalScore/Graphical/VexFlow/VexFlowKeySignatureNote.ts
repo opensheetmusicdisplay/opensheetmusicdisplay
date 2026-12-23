@@ -1,5 +1,6 @@
 import Vex from "vexflow";
 import VF = Vex.Flow;
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
 
 /** A key-signature subgroup uses the active clef and follows its parent note's stave. */
 export class VexFlowKeySignatureNote extends VF.KeySigNote {
@@ -7,11 +8,11 @@ export class VexFlowKeySignatureNote extends VF.KeySigNote {
     public attachedToNote: boolean = false;
 
     /** Reserves real signature width without inventing a source note. */
-    public static createCarrier(instructions: VF.Note[], stave: VF.Stave): VF.GhostNote {
+    public static createCarrier(instructions: VF.Note[], stave: VF.Stave, staffScale: number = 1): VF.GhostNote {
         for (const instruction of instructions) {
             instruction.setStave(stave);
         }
-        const subgroup: VF.NoteSubGroup = new VF.NoteSubGroup(instructions);
+        const subgroup: VF.NoteSubGroup = VexFlowStaffScale.createNoteSubGroup(instructions, staffScale);
         subgroup.preFormat();
         const carrier: VF.GhostNote = new VF.GhostNote("q");
         carrier.addModifier(subgroup, 0);

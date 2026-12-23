@@ -28,12 +28,14 @@ export class Accidental extends Modifier {
 
   // Arrange accidentals inside a ModifierContext.
   static format(accidentals, state) {
-    const noteheadAccidentalPadding = 1;
-    const leftShift = state.left_shift + noteheadAccidentalPadding;
-    const accidentalSpacing = 3;
-
     // If there are no accidentals, we needn't format their positions
     if (!accidentals || accidentals.length === 0) return;
+
+    // VexFlowPatch: scale the paddings with the staff. A modifier context holds one stave's notes, so one scale fits all.
+    const staffScale = accidentals[0].getNote().getStaffScale();
+    const noteheadAccidentalPadding = 1 * staffScale;
+    const leftShift = state.left_shift + noteheadAccidentalPadding;
+    const accidentalSpacing = 3 * staffScale;
 
     const accList = [];
     let prevNote = null;
@@ -526,7 +528,8 @@ export class Accidental extends Modifier {
       parenRight.render(context, accX, accY);
       accX -= getGlyphWidth(parenRight);
       accX -= parenRightPadding;
-      accX -= this.accidental.parenRightPaddingAdjustment;
+      // VexFlowPatch: scaled like the parenthesis glyphs
+      accX -= this.accidental.parenRightPaddingAdjustment * note.getStaffScale();
       glyph.render(context, accX, accY);
       accX -= getGlyphWidth(glyph);
       accX -= parenLeftPadding;

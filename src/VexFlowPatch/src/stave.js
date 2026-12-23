@@ -284,6 +284,12 @@ export class Stave extends Element {
     return this.options.spacing_between_lines_px;
   }
 
+  // VexFlowPatch: OSMD's Staff.Scale (option staff_scale), 1 by default. Not derived from the line spacing, which is
+  //   13 px for a TabStave at scale 1.
+  getStaffScale() {
+    return this.options.staff_scale || 1;
+  }
+
   getBoundingBox() {
     return new BoundingBox(this.x, this.y, this.width, this.getBottomY() - this.y);
   }

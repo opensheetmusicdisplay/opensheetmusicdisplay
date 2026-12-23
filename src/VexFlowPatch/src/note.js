@@ -206,7 +206,13 @@ export class Note extends Tickable {
   getGlyph() { return this.glyph; }
 
   getGlyphWidth() {
-    return this.glyph.getWidth(this.render_options.glyph_font_scale);
+    // VexFlowPatch: slash heads take the staff scale, not the grace/cue glyph scale
+    return this.glyph.getWidth(this.render_options.glyph_font_scale, this.getStaffScale());
+  }
+
+  // VexFlowPatch: OSMD's Staff.Scale for this note, set in VexFlowConverter. 1 by default.
+  getStaffScale() {
+    return (this.render_options && this.render_options.staff_scale) || 1;
   }
 
   // Set and get Y positions for this note. Each Y value is associated with

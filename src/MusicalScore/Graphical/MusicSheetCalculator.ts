@@ -776,7 +776,8 @@ export abstract class MusicSheetCalculator {
      */
     protected calculateSingleStaffLineLyricsPosition(staffLine: StaffLine, lyricVersesNumber: string[]): GraphicalStaffEntry[] {
         let numberOfVerses: number = 0;
-        let lyricsStartYPosition: number = this.rules.StaffHeight; // Add offset to prevent collision
+        const scale: number = staffLine.Scale; // lyrics scale with the staff
+        let lyricsStartYPosition: number = staffLine.RulesStaffHeight; // Add offset to prevent collision
         const relevantVerseNumbers: Map<string, boolean> = new Map<string, boolean>();
         const lyricsStaffEntriesList: GraphicalStaffEntry[] = [];
         const skyBottomLineCalculator: SkyBottomLineCalculator = staffLine.SkyBottomLineCalculator;
@@ -831,7 +832,7 @@ export abstract class MusicSheetCalculator {
 
                     // check BottomLine in this range and take the maximum between the two values
                     const bottomLineMax: number = skyBottomLineCalculator.getBottomLineMaxInRange(minMarginLeft, maxMarginRight);
-                    lyricsStartYPosition = Math.max(lyricsStartYPosition, bottomLineMax + this.rules.LyricsYMarginToBottomLine);
+                    lyricsStartYPosition = Math.max(lyricsStartYPosition, bottomLineMax + this.rules.LyricsYMarginToBottomLine * scale);
                 }
             }
         }
@@ -862,11 +863,12 @@ export abstract class MusicSheetCalculator {
                 // eg verseNumbers: 2,3,4,6 => 1,2,3,4
                 const verseNumber: string = lyricEntry.LyricsEntry.VerseNumber;
                 const sortedLyricVerseNumberIndex: number = filteredLyricVersesNumber.indexOf(verseNumber);
-                const firstPosition: number = lyricsStartYPosition + this.rules.LyricsHeight + this.rules.VerticalBetweenLyricsDistance +
-                    this.rules.LyricsYOffsetToStaffHeight;
+                const firstPosition: number = lyricsStartYPosition + this.rules.LyricsHeight * scale + this.rules.VerticalBetweenLyricsDistance * scale +
+                    this.rules.LyricsYOffsetToStaffHeight * scale;
 
                 // Y-position calculated according to aforementioned mapping
-                const position: number = firstPosition + (this.rules.VerticalBetweenLyricsDistance + this.rules.LyricsHeight) * sortedLyricVerseNumberIndex;
+                const position: number = firstPosition +
+                    (this.rules.VerticalBetweenLyricsDistance + this.rules.LyricsHeight) * scale * sortedLyricVerseNumberIndex;
                 // TODO not sure what this leadsheet lyrics positioning was supposed to be, but it seems to ALWAYS put the lyrics inside the stafflines now.
                 // if (this.leadSheet) {
                 //     position = 3.4 + (this.rules.VerticalBetweenLyricsDistance + this.rules.LyricsHeight) * (sortedLyricVerseNumberIndex);
@@ -1007,13 +1009,15 @@ export abstract class MusicSheetCalculator {
             relative.x = measures[staffIndex].beginInstructionsWidth + this.rules.RhythmRightMargin;
         }
 
-        const fontHeight: number = this.rules.UnknownTextHeight;
+        // words scale with the staff
+        const scale: number = staffLine?.Scale ?? 1;
+        const fontHeight: number = this.rules.UnknownTextHeight * scale;
         // Placement, font, color and language of the first words: the first entry (getPlacementOfFirstEntry() etc.) can be a
         //   "cresc." with a placement and font of its own.
         const firstWords: AbstractExpression = wordsEntries[0].expression;
         const placement: PlacementEnum = firstWords.Placement;
         const fontStyle: FontStyles = firstWords instanceof UnknownExpression ? firstWords.fontStyle ?? FontStyles.Regular : FontStyles.Italic;
-        const insideStaffFromXml: boolean = this.rules.PlaceWordsInsideStafflineFromXml && defaultYXml < 0 && defaultYXml > -50;
+        const insideStaffFromXml: boolean = this.rules.PlaceWordsInsideStafflineFromXml && defaultYXml < 0 && defaultYXml > -50 * scale;
         // on the line of a dynamic at the same time ("più f", "p dolce"), or placed by the sky/bottom line as all labels
         const besideDynamic: GraphicalLabel = insideStaffFromXml ? undefined :
             this.placeWordsBesideSameTimeDynamic(multiExpression, staffLine, measures[staffIndex], combinedExprString,
@@ -1034,9 +1038,9 @@ export abstract class MusicSheetCalculator {
         }
         graphLabel.Label.language = firstWords.language;
         if (this.rules.PlaceWordsInsideStafflineFromXml) {
-            if (defaultYXml < 0 && defaultYXml > -50) { // within staffline
+            if (insideStaffFromXml) { // within staffline
                 let newY: number = defaultYXml / 10; // OSMD units
-                newY += this.rules.PlaceWordsInsideStafflineYOffset;
+                newY += this.rules.PlaceWordsInsideStafflineYOffset * scale;
                 graphLabel.PositionAndShape.RelativePosition.y = newY;
             }
         }
@@ -1588,8 +1592,8 @@ export abstract class MusicSheetCalculator {
                             }
                             // the same distance to what is under them for all chord symbols of the staff entry:
                             //   they are placed next to each other (VexFlowGraphicalSymbolFactory.createChordSymbols()), not stacked
-                            let yShift: number = this.rules.ChordSymbolYOffset;
-                            yShift += 0.1; // above is a bit closer to the notes than below ones for some reason
+                            let yShift: number = this.rules.ChordSymbolYOffset * staffLine.Scale;
+                            yShift += 0.1 * staffLine.Scale; // above is a bit closer to the notes than below ones for some reason
                             if (placement !== PlacementEnum.Below) {
                                 yShift *= -1;
                             }
@@ -1600,12 +1604,13 @@ export abstract class MusicSheetCalculator {
                             //   With the default ChordSymbolTextAlignmentTop/Bottom, the label's position is the box bottom above the staff, its top below.
                             if (placement === PlacementEnum.Below) {
                                 if (this.rules.ChordSymbolMinimumBaselineBelowStaff > 0) {
-                                    const minimumLabelY: number = staffLine.StaffHeight + this.rules.ChordSymbolMinimumBaselineBelowStaff -
+                                    const minimumLabelY: number = staffLine.StaffHeight + this.rules.ChordSymbolMinimumBaselineBelowStaff * staffLine.Scale -
                                         gLabel.Label.fontHeight;
                                     chordMaximumOffset = Math.max(chordMaximumOffset, minimumLabelY - yShift);
                                 }
                             } else if (this.rules.ChordSymbolMinimumBaselineAboveStaff > 0) {
-                                const minimumLabelY: number = -this.rules.ChordSymbolMinimumBaselineAboveStaff + 0.2 * gLabel.Label.fontHeight;
+                                const minimumLabelY: number = -this.rules.ChordSymbolMinimumBaselineAboveStaff * staffLine.Scale +
+                                    0.2 * gLabel.Label.fontHeight;
                                 chordMinimumOffset = Math.min(chordMinimumOffset, minimumLabelY - yShift);
                             }
                             // update the sky (bottom) line up to the label where it is drawn, with its yShift (e.g. a larger ChordSymbolYOffset):
@@ -1618,7 +1623,7 @@ export abstract class MusicSheetCalculator {
                                 gLabel.PositionAndShape.calculateBoundingBox();
                                 skybottomcalculator.updateBottomLineInRange(start, end,
                                     chordMaximumOffset + (yShift + gLabel.PositionAndShape.BorderBottom) +
-                                    this.rules.ChordSymbolBottomMargin); // TODO somehow off without margin for I numeral
+                                    this.rules.ChordSymbolBottomMargin * staffLine.Scale); // TODO somehow off without margin for I numeral
                             } else {
                                 gLabel.PositionAndShape.RelativePosition.y = chordMinimumOffset + yShift;
                                 gLabel.setLabelPositionAndShapeBorders();
@@ -1667,7 +1672,7 @@ export abstract class MusicSheetCalculator {
                         // prevent overlap to previous chord symbol
                         newStartX = Math.max(newStartX, previousChordContainer.PositionAndShape.RelativePosition.x +
                             previousChordContainer.GraphicalLabel.PositionAndShape.Size.width +
-                            this.rules.ChordSymbolXSpacing);
+                            this.rules.ChordSymbolXSpacing * measure.getStaffScale(this.rules));
                     }
                     graphicalChordContainer.PositionAndShape.RelativePosition.x = newStartX;
                     graphicalChordContainer.PositionAndShape.Parent = measure.staffEntries[0].PositionAndShape.Parent;
@@ -1955,7 +1960,7 @@ export abstract class MusicSheetCalculator {
         }
 
         const endAbsoluteTimestamp: Fraction = Fraction.createFromFraction(graphicalContinuousDynamic.ContinuousDynamic.EndMultiExpression.AbsoluteTimestamp);
-        const wedgePadding: number = this.rules.SoftAccentWedgePadding;
+        const wedgePadding: number = this.rules.SoftAccentWedgePadding * staffLine.Scale;
         const sizeFactor: number = this.rules.SoftAccentSizeFactor;
         let staffEntryWidth: number = 0; // of the staff entry at the end, for a soft accent
         let endPosInStaffLine: PointF2D;
@@ -2007,7 +2012,7 @@ export abstract class MusicSheetCalculator {
             } else if (nextNotePosInStaffLine.x > endPosInStaffLine.x && nextNotePosInStaffLine.x < endOfMeasure) {
                 endPosInStaffLine.x += (nextNotePosInStaffLine.x - endPosInStaffLine.x) / this.rules.WedgeEndDistanceBetweenTimestampsFactor;
             } else { //Otherwise extend to the end of the measure
-                endPosInStaffLine.x = endOfMeasure - this.rules.WedgeHorizontalMargin;
+                endPosInStaffLine.x = endOfMeasure - staffLine.ScaledWedgeHorizontalMargin;
             }
         }
 
@@ -2017,7 +2022,7 @@ export abstract class MusicSheetCalculator {
             if ((startCollideBox.DataObject as any).ParentStaffLine === staffLine) {
                 // TODO the dynamicExpressionMap doesn't distinguish between staffLines, so we may react to a different staffline otherwise
                 //   so the more fundamental solution would be to fix dynamicExpressionMap mapping across stafflines.
-                startPosInStaffline.x = startCollideBox.RelativePosition.x + this.rules.WedgeHorizontalMargin;
+                startPosInStaffline.x = startCollideBox.RelativePosition.x + staffLine.ScaledWedgeHorizontalMargin;
                 startPosInStaffline.x += startCollideBox.BorderMarginRight;
             }
         }
@@ -2035,8 +2040,8 @@ export abstract class MusicSheetCalculator {
 
         // last length check (not for a part of a wedge that the measures drawn cut off, like the parts at a system break)
         if (sameStaffLine && !startIsClipped && !endIsClipped &&
-            endPosInStaffLine.x - startPosInStaffline.x < this.rules.WedgeMinLength && !isSoftAccent) {
-            endPosInStaffLine.x = startPosInStaffline.x + this.rules.WedgeMinLength;
+            endPosInStaffLine.x - startPosInStaffline.x < this.rules.WedgeMinLength * staffLine.Scale && !isSoftAccent) {
+            endPosInStaffLine.x = startPosInStaffline.x + this.rules.WedgeMinLength * staffLine.Scale;
         }
 
         // First staff wedge always starts at the given position and the last and inbetween wedges always start at the begin of measure
@@ -2111,6 +2116,8 @@ export abstract class MusicSheetCalculator {
             lowerEndX = lowerStartX + staffEntryWidth / 2 * sizeFactor;
         }
 
+        const wedgeOpeningLength: number = staffLine.ScaledWedgeOpeningLength;
+        const wedgeVerticalMargin: number = staffLine.ScaledWedgeVerticalMargin;
         // the Height of the Expression's placement
         let idealY: number = 0;
         let endIdealY: number = 0;
@@ -2131,17 +2138,17 @@ export abstract class MusicSheetCalculator {
 
                 const distanceBetweenStaffLines: number = nextStaffLine.PositionAndShape.RelativePosition.y -
                     staffLine.PositionAndShape.RelativePosition.y -
-                    this.rules.StaffHeight;
+                    staffLine.RulesStaffHeight;
 
                 // ideal Height is exactly between the two StaffLines
-                idealY = this.rules.StaffHeight + distanceBetweenStaffLines / 2;
+                idealY = staffLine.RulesStaffHeight + distanceBetweenStaffLines / 2;
             } else {
                 // currentStaffLine is the MusicSystem's last
-                idealY = this.rules.WedgePlacementBelowY;
+                idealY = this.rules.WedgePlacementBelowY * staffLine.Scale;
             }
 
             // must consider the upperWedge starting/ending tip for the comparison with the BottomLine
-            idealY -= this.rules.WedgeOpeningLength / 2;
+            idealY -= wedgeOpeningLength / 2;
             if (!sameStaffLine) {
                 // Set the value for the splitted y position to the ideal position before we check and modify it with
                 // the skybottom calculator detection
@@ -2182,10 +2189,10 @@ export abstract class MusicSheetCalculator {
                             staffLine.PositionAndShape.RelativePosition.y;
                         const relativeSkyLineHeight: number = distanceBetweenStaffLines + nextStaffLineMinSkyLineValue;
 
-                        if (relativeSkyLineHeight - this.rules.WedgeOpeningLength > this.rules.StaffHeight) {
-                            idealY = relativeSkyLineHeight - this.rules.WedgeVerticalMargin;
+                        if (relativeSkyLineHeight - wedgeOpeningLength > staffLine.RulesStaffHeight) {
+                            idealY = relativeSkyLineHeight - wedgeVerticalMargin;
                         } else {
-                            idealY = this.rules.StaffHeight + this.rules.WedgeOpeningLength;
+                            idealY = staffLine.RulesStaffHeight + wedgeOpeningLength;
                         }
 
                         graphicalContinuousDynamic.NotToBeRemoved = true;
@@ -2201,20 +2208,20 @@ export abstract class MusicSheetCalculator {
                     endIdealY = maxBottomLineValueForExpressionLength;
                 }
 
-                endIdealY += this.rules.WedgeOpeningLength / 2;
-                endIdealY += this.rules.WedgeVerticalMargin;
+                endIdealY += wedgeOpeningLength / 2;
+                endIdealY += wedgeVerticalMargin;
             }
 
             if (!withinCrossedBeam) {
-                idealY += this.rules.WedgeOpeningLength / 2;
-                idealY += this.rules.WedgeVerticalMargin;
+                idealY += wedgeOpeningLength / 2;
+                idealY += wedgeVerticalMargin;
             }
 
         } else if (placement === PlacementEnum.Above) {
             // single Staff Instrument (eg Voice)
             if (staffLine.ParentStaff.ParentInstrument.Staves.length === 1) {
                 // single Staff Voice Instrument
-                idealY = this.rules.WedgePlacementAboveY;
+                idealY = this.rules.WedgePlacementAboveY * staffLine.Scale;
             } else {
                 // Staff = not the first Staff of a 2-staved Instrument
                 let previousStaffLineIndex: number = 0;
@@ -2225,14 +2232,14 @@ export abstract class MusicSheetCalculator {
                 const previousStaffLine: StaffLine = musicSystem.StaffLines[previousStaffLineIndex];
                 const distanceBetweenStaffLines: number = staffLine.PositionAndShape.RelativePosition.y -
                     previousStaffLine.PositionAndShape.RelativePosition.y -
-                    this.rules.StaffHeight;
+                    previousStaffLine.RulesStaffHeight;
 
                 // ideal Height is exactly between the two StaffLines
                 idealY = -distanceBetweenStaffLines / 2;
             }
 
             // must consider the upperWedge starting/ending tip for the comparison with the SkyLine
-            idealY += this.rules.WedgeOpeningLength / 2;
+            idealY += wedgeOpeningLength / 2;
             if (!sameStaffLine) {
                 endIdealY = idealY;
                 splitIdealY = idealY;
@@ -2272,7 +2279,7 @@ export abstract class MusicSheetCalculator {
                             const distanceBetweenStaffLines: number = staffLine.PositionAndShape.RelativePosition.y -
                                 formerStaffLine.PositionAndShape.RelativePosition.y;
                             const relativeSkyLineHeight: number = distanceBetweenStaffLines - formerStaffLineMaxBottomLineValue;
-                            idealY = (relativeSkyLineHeight - this.rules.StaffHeight) / 2 + this.rules.StaffHeight;
+                            idealY = (relativeSkyLineHeight - staffLine.RulesStaffHeight) / 2 + staffLine.RulesStaffHeight;
                         }
                     }
                 }
@@ -2286,15 +2293,15 @@ export abstract class MusicSheetCalculator {
                     endIdealY = minSkyLineValueForExpressionLength;
                 }
 
-                endIdealY -= this.rules.WedgeOpeningLength / 2;
+                endIdealY -= wedgeOpeningLength / 2;
             }
 
             if (!withinCrossedBeam) {
-                idealY -= this.rules.WedgeOpeningLength / 2;
-                idealY -= this.rules.WedgeVerticalMargin;
+                idealY -= wedgeOpeningLength / 2;
+                idealY -= wedgeVerticalMargin;
             }
             if (!sameStaffLine) {
-                endIdealY -= this.rules.WedgeVerticalMargin;
+                endIdealY -= wedgeVerticalMargin;
             }
         }
 
@@ -2345,16 +2352,16 @@ export abstract class MusicSheetCalculator {
                     if (maxBottomLineValueForExpressionLength > betweenIdealY) {
                         betweenIdealY = maxBottomLineValueForExpressionLength;
                     }
-                    betweenIdealY += this.rules.WedgeOpeningLength / 2;
-                    betweenIdealY += this.rules.WedgeVerticalMargin;
+                    betweenIdealY += inbetweenStaffline.ScaledWedgeOpeningLength / 2;
+                    betweenIdealY += inbetweenStaffline.ScaledWedgeVerticalMargin;
                 } else if (placement === PlacementEnum.Above) {
                     const minSkyLineValueForExpressionLength: number =
                         inbetweenStaffline.SkyBottomLineCalculator.getSkyLineMinInRange(inbetweenStartX, inbetweenEndX);
                     if (minSkyLineValueForExpressionLength < betweenIdealY) {
                         betweenIdealY = minSkyLineValueForExpressionLength;
                     }
-                    betweenIdealY -= this.rules.WedgeOpeningLength / 2;
-                    betweenIdealY -= this.rules.WedgeVerticalMargin;
+                    betweenIdealY -= inbetweenStaffline.ScaledWedgeOpeningLength / 2;
+                    betweenIdealY -= inbetweenStaffline.ScaledWedgeVerticalMargin;
                 }
 
                 // for crescendo, we want the same look as on the last staffline: not starting with an intersection / starting wedge,
@@ -2379,7 +2386,7 @@ export abstract class MusicSheetCalculator {
      * @returns the x relative to the staffline
      */
     private getWedgeStartAfterSystemBreak(staffLine: StaffLine): number {
-        return staffLine.Measures[0].beginInstructionsWidth - this.rules.WedgeHorizontalMargin - 2;
+        return staffLine.Measures[0].beginInstructionsWidth - staffLine.ScaledWedgeHorizontalMargin - 2 * staffLine.Scale;
     }
 
     /**
@@ -2409,7 +2416,7 @@ export abstract class MusicSheetCalculator {
                 const formerStaffLine: StaffLine = staffLine.ParentMusicSystem.StaffLines[staffLine.ParentMusicSystem.StaffLines.indexOf(staffLine) - 1];
                 if (formerStaffLine) { // undefined if the staff above is hidden (Staff.Visible = false, e.g. piano left hand only)
                     const difference: number = staffLine?.PositionAndShape.RelativePosition.y -
-                        formerStaffLine.PositionAndShape.RelativePosition.y - this.rules.StaffHeight;
+                        formerStaffLine.PositionAndShape.RelativePosition.y - formerStaffLine.RulesStaffHeight;
                     // take always into account the size of the Dynamic
                     if (skyLineValue > -difference / 2) {
                         yPosition = -difference / 2;
@@ -2433,11 +2440,11 @@ export abstract class MusicSheetCalculator {
                 const nextStaffLine: StaffLine = staffLine.ParentMusicSystem.StaffLines[staffLine.ParentMusicSystem.StaffLines.indexOf(staffLine) + 1];
                 if (nextStaffLine) { // undefined if the staff below is hidden (Staff.Visible = false, e.g. piano right hand only)
                     const difference: number = nextStaffLine.PositionAndShape.RelativePosition.y -
-                        staffLine.PositionAndShape.RelativePosition.y - this.rules.StaffHeight;
+                        staffLine.PositionAndShape.RelativePosition.y - staffLine.RulesStaffHeight;
                     const border: number = graphicalInstantaneousDynamic.PositionAndShape.BorderMarginBottom;
                     // take always into account the size of the Dynamic
-                    if (bottomLineValue + border < this.rules.StaffHeight + difference / 2) {
-                        yPosition = this.rules.StaffHeight + difference / 2;
+                    if (bottomLineValue + border < staffLine.RulesStaffHeight + difference / 2) {
+                        yPosition = staffLine.RulesStaffHeight + difference / 2;
                     } else {
                         yPosition = bottomLineValue - graphicalInstantaneousDynamic.PositionAndShape.BorderMarginTop;
                     }
@@ -2584,6 +2591,14 @@ export abstract class MusicSheetCalculator {
     /** The dashed lines calculated in the current calculation, see calculateDashedLinesAfterTexts(). */
     private calculatedDashes: Set<Dashes> = new Set();
 
+    /**
+     * The scale of a dashed line after a text (see Dashes) in a staffline: the staffline's scale, or 1 for the line
+     * after a tempo text ("rit. - - - -"), which keeps the system's size like its text.
+     */
+    private getDashesScale(dashes: Dashes, staffLine: StaffLine): number {
+        return dashes.TextExpression instanceof AbstractTempoExpression ? 1 : staffLine.Scale;
+    }
+
     /** Returns the dashed line after the text of a graphical expression (see Dashes), undefined if it has none. */
     private getDashesOfGraphicalExpression(graphicalExpression: AbstractGraphicalExpression): Dashes {
         if (graphicalExpression instanceof GraphicalUnknownExpression) {
@@ -2640,7 +2655,8 @@ export abstract class MusicSheetCalculator {
                 }
             }
         }
-        return { measure: endMeasure, x: endX - this.rules.ExpressionDashesEndPadding };
+        const endScale: number = this.getDashesScale(dashes, endMeasure.ParentStaffLine);
+        return { measure: endMeasure, x: endX - this.rules.ExpressionDashesEndPadding * endScale };
     }
 
     /**
@@ -2674,6 +2690,11 @@ export abstract class MusicSheetCalculator {
         if (!end) {
             return;
         }
+        // for the paddings, minimum length, dashes and gaps, not the line width. Later stafflines take their own scale.
+        const scale: number = this.getDashesScale(dashes, staffLine);
+        const textPadding: number = this.rules.ExpressionDashesTextPadding * scale;
+        const endPadding: number = this.rules.ExpressionDashesEndPadding * scale;
+        const minLength: number = this.rules.ExpressionDashesMinLength * scale;
         const endStaffLine: StaffLine = end.measure.ParentStaffLine;
         const isBelow: boolean = dashes.Placement === PlacementEnum.Below;
         const fontHeight: number = textLabel.Label.fontHeight;
@@ -2691,7 +2712,7 @@ export abstract class MusicSheetCalculator {
             textPosition.y += box.RelativePosition.y;
         }
         const textBox: BoundingBox = textLabel.PositionAndShape;
-        const startX: number = textPosition.x + textBox.BorderRight + this.rules.ExpressionDashesTextPadding;
+        const startX: number = textPosition.x + textBox.BorderRight + textPadding;
         const y: number = textPosition.y + (textBox.BorderTop + textBox.BorderBottom) / 2 + yOffsetFromCenter;
         let endX: number = endStaffLine === staffLine ? end.x : staffLine.PositionAndShape.Size.width;
         // The line ends before an expression on its level, e.g. the dynamic it leads to, whose left half is before its note.
@@ -2706,13 +2727,13 @@ export abstract class MusicSheetCalculator {
                 continue;
             }
             const otherLeft: number = otherBox.RelativePosition.x + otherBox.BorderLeft;
-            if (otherLeft > startX && otherLeft - this.rules.ExpressionDashesEndPadding < endX &&
+            if (otherLeft > startX && otherLeft - endPadding < endX &&
                 otherBox.RelativePosition.y + otherBox.BorderTop < y && otherBox.RelativePosition.y + otherBox.BorderBottom > y) {
-                endX = otherLeft - this.rules.ExpressionDashesEndPadding;
+                endX = otherLeft - endPadding;
             }
         }
-        if (endX - startX >= this.rules.ExpressionDashesMinLength) {
-            new GraphicalDashes(dashes, staffLine, new PointF2D(startX, y), new PointF2D(endX, y), textLabel);
+        if (endX - startX >= minLength) {
+            new GraphicalDashes(dashes, staffLine, new PointF2D(startX, y), new PointF2D(endX, y), textLabel, false, scale);
             if (isBelow) {
                 staffLine.SkyBottomLineCalculator.updateBottomLineWithLabel(startX, endX, y + spaceBelow);
             } else {
@@ -2729,10 +2750,13 @@ export abstract class MusicSheetCalculator {
                 continue;
             }
             partStaffLines.push(partStaffLine);
+            const partScale: number = this.getDashesScale(dashes, partStaffLine);
+            const partTextPadding: number = this.rules.ExpressionDashesTextPadding * partScale;
+            const partMinLength: number = this.rules.ExpressionDashesMinLength * partScale;
             const firstMeasure: GraphicalMeasure = partStaffLine.Measures[0];
             const partStartX: number = firstMeasure.PositionAndShape.RelativePosition.x + firstMeasure.beginInstructionsWidth;
             const partEndX: number = partStaffLine === endStaffLine ? end.x : partStaffLine.PositionAndShape.Size.width;
-            if (partEndX - partStartX < this.rules.ExpressionDashesMinLength) {
+            if (partEndX - partStartX < partMinLength) {
                 continue;
             }
             const skyBottomLineCalculator: SkyBottomLineCalculator = partStaffLine.SkyBottomLineCalculator;
@@ -2761,13 +2785,13 @@ export abstract class MusicSheetCalculator {
                 reminderLabel.setLabelPositionAndShapeBorders();
                 // bottom-aligned: its vertical center is half a text height above its position
                 reminderLabel.PositionAndShape.RelativePosition = new PointF2D(partStartX, partY - yOffsetFromCenter + fontHeight / 2);
-                lineStartX = partStartX + reminderLabel.PositionAndShape.BorderRight + this.rules.ExpressionDashesTextPadding;
-                if (partEndX - lineStartX < this.rules.ExpressionDashesMinLength) {
+                lineStartX = partStartX + reminderLabel.PositionAndShape.BorderRight + partTextPadding;
+                if (partEndX - lineStartX < partMinLength) {
                     continue; // (the reminder alone would say less than no line: the text is in the system before)
                 }
             }
             const part: GraphicalDashes = new GraphicalDashes(
-                dashes, partStaffLine, new PointF2D(lineStartX, partY), new PointF2D(partEndX, partY), textLabel, true);
+                dashes, partStaffLine, new PointF2D(lineStartX, partY), new PointF2D(partEndX, partY), textLabel, true, partScale);
             part.ContinuationLabel = reminderLabel;
         }
     }
@@ -4506,7 +4530,7 @@ export abstract class MusicSheetCalculator {
                 placement === PlacementEnum.Above ? TextAlignmentEnum.CenterBottom : TextAlignmentEnum.CenterTop;
             const label: Label = new Label(fingering.value, alignment);
             const gLabel: GraphicalLabel = new GraphicalLabel(
-                label, this.rules.FingeringTextSize, label.textAlignment, this.rules, line.PositionAndShape);
+                label, this.rules.FingeringTextSize * line.Scale, label.textAlignment, this.rules, line.PositionAndShape);
             gLabel.SVGClass = "osmd-fingering";
             if (fingering.fontFamily) {
                 label.fontFamily = fingering.fontFamily;
@@ -4538,7 +4562,7 @@ export abstract class MusicSheetCalculator {
             if (placement === PlacementEnum.Above) {
                 yShift *= -1;
             }
-            gLabel.PositionAndShape.RelativePosition.y += skybottomFurthest + yShift;
+            gLabel.PositionAndShape.RelativePosition.y += skybottomFurthest + yShift * line.Scale;
             gLabel.PositionAndShape.RelativePosition.x = positionX;
             gLabel.PositionAndShape.calculateBoundingBox();
             gLabel.sourceNote = fingering.sourceNote;
@@ -4723,9 +4747,10 @@ export abstract class MusicSheetCalculator {
                 nextLyricEntry.GraphicalLabel.PositionAndShape.BorderMarginLeft;
             const y: number = lyricEntry.VerseLineY;
             let numberOfDashes: number = 1;
-            if ((endX - startX) > this.rules.MinimumDistanceBetweenDashes * 3) {
+            const minimumDistanceBetweenDashes: number = this.rules.MinimumDistanceBetweenDashes * startStaffLine.Scale;
+            if ((endX - startX) > minimumDistanceBetweenDashes * 3) {
                 // *3: need distance between word to first dash, dash to dash, dash to next word
-                numberOfDashes = Math.floor((endX - startX) / this.rules.MinimumDistanceBetweenDashes) - 1;
+                numberOfDashes = Math.floor((endX - startX) / minimumDistanceBetweenDashes) - 1;
             }
             // check distance and create the adequate number of Dashes
             if (numberOfDashes === 1) {
@@ -4775,11 +4800,12 @@ export abstract class MusicSheetCalculator {
      */
     private calculateDashes(staffLine: StaffLine, startX: number, endX: number, y: number): void {
         let distance: number = endX - startX;
-        if (distance < this.rules.MinimumDistanceBetweenDashes * 3) {
+        const minimumDistanceBetweenDashes: number = this.rules.MinimumDistanceBetweenDashes * staffLine.Scale;
+        if (distance < minimumDistanceBetweenDashes * 3) {
             this.calculateSingleDashForLyricWord(staffLine, startX, endX, y);
         } else {
             // enough distance for more Dashes
-            const numberOfDashes: number = Math.floor(distance / this.rules.MinimumDistanceBetweenDashes) - 1;
+            const numberOfDashes: number = Math.floor(distance / minimumDistanceBetweenDashes) - 1;
             const distanceBetweenDashes: number = distance / (numberOfDashes + 1);
             let counter: number = 0;
 
@@ -4811,8 +4837,8 @@ export abstract class MusicSheetCalculator {
     private calculateSingleDashForLyricWord(staffLine: StaffLine, startX: number, endX: number, y: number): void {
         const label: Label = new Label("-");
         label.colorDefault = this.rules.DefaultColorLyrics; // if undefined, no change. saves an if check
-        let textHeight: number = this.rules.LyricsHeight;
-        if (endX - startX < 0.8) {
+        let textHeight: number = this.rules.LyricsHeight * staffLine.Scale;
+        if (endX - startX < 0.8 * staffLine.Scale) {
             textHeight *= 0.8;
             y -= 0.1 * textHeight; // dash moves downwards when textHeight is reduced. counteract that.
             //xShift = -0.1;
@@ -5016,7 +5042,7 @@ export abstract class MusicSheetCalculator {
         const leftLabel: Label = new Label("-");
         leftLabel.colorDefault = this.rules.DefaultColorLyrics; // if undefined, no change. saves an if check
         const leftDash: GraphicalLabel = new GraphicalLabel(
-            leftLabel, this.rules.LyricsHeight, TextAlignmentEnum.CenterBottom, this.rules);
+            leftLabel, this.rules.LyricsHeight * staffLine.Scale, TextAlignmentEnum.CenterBottom, this.rules);
         leftDash.SVGClass = "osmd-dash";
         leftDash.setLabelPositionAndShapeBorders();
         staffLine.LyricsDashes.push(leftDash);
@@ -5029,7 +5055,7 @@ export abstract class MusicSheetCalculator {
 
         const rightLabel: Label = new Label("-");
         const rightDash: GraphicalLabel = new GraphicalLabel(
-            rightLabel, this.rules.LyricsHeight, TextAlignmentEnum.CenterBottom, this.rules);
+            rightLabel, this.rules.LyricsHeight * staffLine.Scale, TextAlignmentEnum.CenterBottom, this.rules);
         rightDash.SVGClass = "osmd-dash";
         rightDash.setLabelPositionAndShapeBorders();
         staffLine.LyricsDashes.push(rightDash);
