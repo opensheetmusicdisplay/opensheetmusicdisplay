@@ -30,6 +30,10 @@ export class EngravingRules {
     /** A unit of distance. 1.0 is the distance between lines of a stave for OSMD, which is 10 pixels in Vexflow at osmd.Zoom = 1 (default).
      *  A constant (readonly): the layout assumes 1.0 in many places. To change the size of the score, use osmd.Zoom. */
     public static readonly unit: number = 1.0;
+    /** The default of MinimumStaffScale, also used when it is invalid. */
+    public static readonly DefaultMinimumStaffScale: number = 0.25;
+    /** The default of MaximumStaffScale, also used when it is invalid. */
+    public static readonly DefaultMaximumStaffScale: number = 4;
     public SamplingUnit: number;
     /** Height (size) of the sheet title. */
     public SheetTitleHeight: number;
@@ -101,6 +105,13 @@ export class EngravingRules {
      * Staves have 1 to 5 lines, tablature one line per string or course (6, up to 14 for a baroque lute or pedal steel guitar).
      */
     public MaxStaffLines: number;
+    /** Whether to draw a staff in the size from `<staff-details><staff-size>` (e.g. 60 for an ossia). Default false.
+     *  Staff.Scale takes precedence. */
+    public StaffSizeFromXML: boolean;
+    /** The smallest staff scale (Staff.Scale, StaffSizeFromXML). Default 0.25. A value <= 0, NaN or infinite counts as unset. */
+    public MinimumStaffScale: number;
+    /** The largest staff scale (Staff.Scale, StaffSizeFromXML). Default 4. A value <= 0, NaN or infinite counts as unset. */
+    public MaximumStaffScale: number;
     /** The most strokes that a tremolo can have in the MusicXML (`<tremolo>`). Default 8, the largest value that MusicXML
      * allows (tremolo-marks: 0 to 8). A larger value is reduced to this with a warning, to not run out of memory.
      */
@@ -353,6 +364,9 @@ export class EngravingRules {
     public SlurHeightFlattenLongSlursFactorByAngle: number;
     public SlurHeightFlattenLongSlursCutoffAngle: number;
     public SlurHeightFlattenLongSlursCutoffWidth: number;
+    /** A slur's height on a scaled staff is multiplied by scale ^ SlurHeightStaffScaleExponent. 1: proportional, 0: unscaled.
+     *  Default 0.8, since the slur's width comes from x positions shared with the other staves. Clamped to 0..1, NaN is 0. */
+    public SlurHeightStaffScaleExponent: number;
     /** Whether to cap a slur's arc height so it doesn't bow much higher than the notes/objects it spans
      *  (long, steep slurs otherwise overshoot massively, see issue #1466). Default true. */
     public SlurFlattenToObstacle: boolean;
@@ -914,6 +928,9 @@ export class EngravingRules {
         this.PercussionKeepXMLStafflineCount = true;
         this.MaxStavesPerPart = 100;
         this.MaxStaffLines = 100;
+        this.StaffSizeFromXML = false;
+        this.MinimumStaffScale = EngravingRules.DefaultMinimumStaffScale;
+        this.MaximumStaffScale = EngravingRules.DefaultMaximumStaffScale;
         this.MaxTremoloStrokes = 8;
         this.PercussionForceVoicesOneLineCutoff = 1;
         this.PercussionUseXMLDisplayStep = true;
@@ -1036,6 +1053,7 @@ export class EngravingRules {
         this.SlurHeightFlattenLongSlursFactorByAngle = 0.36; // when one of these factors is high, increasing the other has a very strong effect.
         this.SlurHeightFlattenLongSlursCutoffAngle = 47;
         this.SlurHeightFlattenLongSlursCutoffWidth = 16; // 15 ~ slur between measure's first notes in 4/4. 14 -> problem with test_slurs_highNotes
+        this.SlurHeightStaffScaleExponent = 0.8;
         this.SlurFlattenToObstacle = true;
         this.SlurFlattenToObstacleMargin = 2;
         this.SlurFlattenMinArcWidthFactor = 0.38; // coefficient on sqrt(width); ~2.7 at width 50, ~3.8 at width 100

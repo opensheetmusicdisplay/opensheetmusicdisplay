@@ -66,6 +66,14 @@ export abstract class MusicSystem extends GraphicalObject {
         this.maxLabelLength = 0.0;
     }
 
+    /** Where cursor and selection lines end, relative to the system: 4 units times the last staff's scale below its top line.
+     *  At scale 1 that is the 4 units used before, whatever EngravingRules.StaffHeight is and however many lines the staff has.
+     */
+    public getCursorLineBottom(): number {
+        const lastStaffLine: StaffLine = this.StaffLines[this.StaffLines.length - 1];
+        return lastStaffLine.PositionAndShape.RelativePosition.y + 4 * lastStaffLine.Scale;
+    }
+
     public get Parent(): GraphicalMusicPage {
         return this.parent;
     }
@@ -515,20 +523,24 @@ export abstract class MusicSystem extends GraphicalObject {
 
     /**
      * Set the Y-Positions for the MusicSystem's Labels.
+     * A label moves down by half of what the last staff's height gains from its scale, exactly 0 at scale 1.
+     * With two staves of StaffHeight 4, that centres it on the brace, whichever staff is scaled.
      */
     public setMusicSystemLabelsYPosition(): void {
         this.groupLabels.forEach((value: GraphicalLabel, key: InstrumentalGroup): void => {
             const lines: StaffLine[] = this.staffLinesForGroup(key);
             if (lines.length > 0) {
                 const firstY: number = lines[0].PositionAndShape.RelativePosition.y;
-                const lastY: number = lines[lines.length - 1].PositionAndShape.RelativePosition.y;
+                const lastLine: StaffLine = lines[lines.length - 1];
+                const lastY: number = lastLine.PositionAndShape.RelativePosition.y;
                 value.PositionAndShape.RelativePosition = new PointF2D(
-                    value.PositionAndShape.RelativePosition.x, (firstY + lastY) / 2 + 2.0);
+                    value.PositionAndShape.RelativePosition.x, (firstY + lastY) / 2 + 2.0 + (lastLine.RulesStaffHeight - this.rules.StaffHeight) / 2);
             }
         });
         this.labels.forEach((key: Instrument, value: GraphicalLabel): void => {
             let ypositionSum: number = 0;
             let staffCounter: number = 0;
+            let lastLine: StaffLine;
             for (let i: number = 0; i < this.staffLines.length; i++) {
                 if (this.staffLines[i].ParentStaff.ParentInstrument === key) {
                     for (let j: number = i; j < this.staffLines.length; j++) {
@@ -538,13 +550,14 @@ export abstract class MusicSystem extends GraphicalObject {
                         }
                         ypositionSum += staffLine.PositionAndShape.RelativePosition.y;
                         staffCounter++;
+                        lastLine = staffLine;
                     }
                     break;
                 }
             }
             if (staffCounter > 0) {
                 value.PositionAndShape.RelativePosition = new PointF2D(
-                    value.PositionAndShape.RelativePosition.x, ypositionSum / staffCounter + 2.0);
+                    value.PositionAndShape.RelativePosition.x, ypositionSum / staffCounter + 2.0 + (lastLine.RulesStaffHeight - this.rules.StaffHeight) / 2);
             }
         });
     }

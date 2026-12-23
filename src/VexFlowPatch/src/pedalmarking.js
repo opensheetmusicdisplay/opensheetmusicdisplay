@@ -19,10 +19,11 @@ function L(...args) { if (PedalMarking.DEBUG) Vex.L('Vex.Flow.PedalMarking', arg
 // Draws a pedal glyph with the provided `name` on a rendering `context`
 // at the coordinates `x` and `y. Takes into account the glyph data
 // coordinate shifts.
-function drawPedalGlyph(name, context, x, y, point) {
+// VexFlowPatch: `scale` is render_options.staff_scale, for the glyph offsets
+function drawPedalGlyph(name, context, x, y, point, scale = 1) {
   const glyph_data = PedalMarking.GLYPHS[name];
   const glyph = new Glyph(glyph_data.code, point);
-  glyph.render(context, x + glyph_data.x_shift, y + glyph_data.y_shift);
+  glyph.render(context, x + glyph_data.x_shift * scale, y + glyph_data.y_shift * scale);
 }
 
 export class PedalMarking extends Element {
@@ -121,13 +122,17 @@ export class PedalMarking extends Element {
       color: 'black',
       change_release_margin: 5, // VexFlowPatch: see getChangeReleaseXShift()
       continuation_sign_gap: 1.5, // VexFlowPatch: between the parentheses and the Ped. sign of (Ped.), see drawContinuationSign()
+      // VexFlowPatch: OSMD's Staff.Scale, for the fixed offsets in this file. OSMD scales the sizes above, except
+      //   bracket_line_width, and the font.
+      staff_scale: 1,
     };
   }
 
   // VexFlowPatch: the left edge of the Ped. sign that a pedal marking draws where it's pressed, from the note's x
   getDepressSignLeft() {
     const depress = PedalMarking.GLYPHS.pedal_depress;
-    return depress.x_shift + new Glyph(depress.code, this.render_options.glyph_point_size).getMetrics().x_min;
+    return depress.x_shift * this.render_options.staff_scale + // VexFlowPatch: scaled
+      new Glyph(depress.code, this.render_options.glyph_point_size).getMetrics().x_min;
   }
 
   // VexFlowPatch: how far the * of a pedal released and pressed again at its last note (ChangeEnd, in the text style) is moved
@@ -135,7 +140,8 @@ export class PedalMarking extends Element {
   //   render_options.change_release_margin away from the Ped. sign's left edge.
   getChangeReleaseXShift() {
     const release = PedalMarking.GLYPHS.pedal_release;
-    const release_right = release.x_shift + new Glyph(release.code, this.render_options.glyph_point_size).getMetrics().x_max;
+    const release_right = release.x_shift * this.render_options.staff_scale + // VexFlowPatch: scaled
+      new Glyph(release.code, this.render_options.glyph_point_size).getMetrics().x_max;
     return this.getDepressSignLeft() - this.render_options.change_release_margin - release_right;
   }
 
@@ -149,7 +155,7 @@ export class PedalMarking extends Element {
     const open = new Glyph('v9c', point); // the parentheses of cautionary accidentals, as tall as the Ped. sign
     const close = new Glyph('v84', point);
     const gap = this.render_options.continuation_sign_gap;
-    const pedY = y + depress.y_shift;
+    const pedY = y + depress.y_shift * this.render_options.staff_scale; // VexFlowPatch: scaled
     const pedMiddle = pedY + ped.bbox.getY() + ped.bbox.getH() / 2;
     const parenY = paren => pedMiddle - (paren.bbox.getY() + paren.bbox.getH() / 2);
     let left = x;
@@ -211,6 +217,7 @@ export class PedalMarking extends Element {
     let prev_x;
     let prev_y;
     const pedal = this;
+    const scale = this.render_options.staff_scale; // VexFlowPatch: staff scale for the offsets below
     // Iterate through each note
     this.notes.forEach((note, index, notes) => {
       // Each note triggers the opposite pedal action
@@ -307,7 +314,7 @@ export class PedalMarking extends Element {
       let x_shift = 0;
       if (is_pedal_depressed) {
         // Adjustment for release+depress
-        x_shift =  prev_is_same ? 5 : 0;
+        x_shift =  prev_is_same ? 5 * scale : 0; // VexFlowPatch: scaled
 
         if (this.ContinuationSign && !prev_is_same) {
           // VexFlowPatch: going on from the system before: (Ped.), then the line
@@ -321,8 +328,8 @@ export class PedalMarking extends Element {
             x_shift = (text_width / 2) + pedal.render_options.text_margin_right;
           } else {
             // Render the Ped glyph in position
-            drawPedalGlyph('pedal_depress', ctx, x, y, pedal.render_options.glyph_point_size);
-            x_shift = 20 + pedal.render_options.text_margin_right;
+            drawPedalGlyph('pedal_depress', ctx, x, y, pedal.render_options.glyph_point_size, scale);
+            x_shift = 20 * scale + pedal.render_options.text_margin_right; // VexFlowPatch: scaled
           }
         } else {
           // Draw start bracket
@@ -331,11 +338,11 @@ export class PedalMarking extends Element {
             ctx.moveTo(x + x_shift, y);
           } else {
             if(this.ChangeBegin){
-              x += 5;
+              x += 5 * scale; // VexFlowPatch: scaled
             }
             ctx.moveTo(x, y - pedal.render_options.bracket_height);
             if(this.ChangeBegin){
-              x += 5;
+              x += 5 * scale;
             }
             ctx.lineTo(x + x_shift, y);
           }
@@ -344,7 +351,7 @@ export class PedalMarking extends Element {
         }
       } else {
         // Adjustment for release+depress
-        x_shift = next_is_same && !this.EndsStave ? -5 : 0;
+        x_shift = next_is_same && !this.EndsStave ? -5 * scale : 0; // VexFlowPatch: scaled
 
         // Draw end bracket
         ctx.beginPath();
@@ -354,7 +361,7 @@ export class PedalMarking extends Element {
             pedal.style !== PedalMarking.Styles.BRACKET_OPEN_BOTH && !this.EndsWithoutHook) {
             // ChangeEnd: the up-stroke of the change notch (VexFlowPatch: before a Ped. sign, the hook, see above)
             if(this.ChangeEnd && !this.ChangeEndBeforeSign){
-              x += 5;
+              x += 5 * scale; // VexFlowPatch: scaled
             }
             ctx.lineTo(x, y - pedal.render_options.bracket_height);
         }
@@ -377,6 +384,7 @@ export class PedalMarking extends Element {
 
     // The glyph point size
     const point = pedal.render_options.glyph_point_size;
+    const scale = pedal.render_options.staff_scale; // VexFlowPatch: staff scale for the glyph offsets below
 
     // Iterate through each note, placing glyphs or custom text accordingly
     this.notes.forEach(note => {
@@ -398,7 +406,7 @@ export class PedalMarking extends Element {
           text_width = ctx.measureText(pedal.custom_depress_text).width;
           ctx.fillText(pedal.custom_depress_text, x - (text_width / 2), y);
         } else {
-          drawPedalGlyph('pedal_depress', ctx, x, y, point);
+          drawPedalGlyph('pedal_depress', ctx, x, y, point, scale); // VexFlowPatch: scaled
         }
       } else {
         if (pedal.custom_release_text) {
@@ -407,7 +415,7 @@ export class PedalMarking extends Element {
         } else {
           // VexFlowPatch: pressed again at this note (the next pedal marking draws its Ped. sign here): the * left of it
           const release_x = pedal.ChangeEnd ? x + pedal.getChangeReleaseXShift() : x;
-          drawPedalGlyph('pedal_release', ctx, release_x, y, point);
+          drawPedalGlyph('pedal_release', ctx, release_x, y, point, scale);
         }
       }
     });

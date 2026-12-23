@@ -18,7 +18,7 @@ export class VexFlowContinuousDynamicExpression extends GraphicalContinuousDynam
             const sourceLabel: Label = new Label(continuousDynamic.Label);
             sourceLabel.language = continuousDynamic.language;
             this.label = new GraphicalLabel(sourceLabel,
-                                            textHeight ? textHeight : this.rules.ContinuousDynamicTextHeight,
+                                            (textHeight ? textHeight : this.rules.ContinuousDynamicTextHeight) * (staffLine?.Scale ?? 1),
                                             TextAlignmentEnum.LeftCenter,
                                             this.rules,
                                             this.PositionAndShape);

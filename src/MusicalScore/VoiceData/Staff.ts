@@ -1,3 +1,4 @@
+import { EngravingRules } from "../Graphical/EngravingRules";
 import {Voice} from "./Voice";
 import {Instrument} from "../Instrument";
 import { Tie } from "./Tie";
@@ -31,7 +32,52 @@ export class Staff {
      *  as the XML gives them (<staff-tuning>). Empty if it gives none. */
     public StringTuning: number[] = [];
     public hasLyrics: boolean = false;
+    /** The staff's size relative to the other staves (1 = 100%, 0.6 = 60%). Undefined (the default), 0, negative or NaN
+     *  means unset: the XML size with EngravingRules.StaffSizeFromXML, else 1.
+     *  It scales the line distance and everything on and around the staff, including the distances to the neighbouring
+     *  staves. The notes' x positions stay those of the system. Voltas, rehearsal marks, repetition instructions and
+     *  metronome marks keep their size and their distance above the staff, tempo texts their size. Line thicknesses don't scale.
+     *  Takes effect with the next render(). See getEffectiveScale() for the clamped value.
+     */
+    public Scale: number;
+    /** The last <staff-details><staff-size> from the MusicXML in percent, or undefined. The scaling attribute if given
+     *  (MusicXML 4.0). Only used with EngravingRules.StaffSizeFromXML.
+     * @internal
+     */
+    public StaffSizeXML: number;
+    /** Whether the staff has a TAB clef in any measure, set by MusicSheetReader. Unlike isTab, it is known before the
+     *  layout, so the whole staff keeps scale 1.
+     * @internal
+     */
+    public hasTabClef: boolean = false;
     public openTieDict: { [_: number]: Tie } = {};
+
+    /** The scale this staff is laid out with: Scale if set, else the XML size / 100 with EngravingRules.StaffSizeFromXML,
+     *  else 1. A set size is clamped to [MinimumStaffScale, MaximumStaffScale], where the maximum wins if they conflict.
+     *  An unset staff stays at 1, whatever the limits. Always 1 for TAB staves, also in the measures before a TAB clef.
+     */
+    public getEffectiveScale(rules: EngravingRules): number {
+        // isTab covers staves that the reader didn't create
+        if (this.isTab || this.hasTabClef) {
+            return 1; // not supported for TAB staves yet (and MuseScore exports <staff-size>150</staff-size> for their line distance)
+        }
+        let scale: number = this.Scale;
+        if (!(scale > 0)) {
+            const staffSizeXML: number = rules.StaffSizeFromXML ? this.StaffSizeXML : undefined;
+            if (!(staffSizeXML > 0)) {
+                return 1; // unset: the default size, which the limits don't change
+            }
+            scale = staffSizeXML / 100;
+        }
+        const minimum: number = Staff.validScaleLimit(rules.MinimumStaffScale, EngravingRules.DefaultMinimumStaffScale);
+        const maximum: number = Staff.validScaleLimit(rules.MaximumStaffScale, EngravingRules.DefaultMaximumStaffScale);
+        return Math.min(Math.max(scale, minimum), maximum);
+    }
+
+    /** The limit if it is positive and finite, else the default. */
+    private static validScaleLimit(limit: number, defaultLimit: number): number {
+        return limit > 0 && Number.isFinite(limit) ? limit : defaultLimit;
+    }
 
     public get ParentInstrument(): Instrument {
         return this.parentInstrument;

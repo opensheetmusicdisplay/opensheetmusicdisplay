@@ -43,7 +43,7 @@ export class VexFlowMeasureRepeat {
         }
         this.drawSign(ctx, centerX, middleY, spacing);
         if (this.measures.length > 1) {
-            this.drawNumber(ctx, stave, centerX);
+            this.drawNumber(ctx, stave, centerX, owner.getStaffScale(owner.rules));
         }
         ctx.closeGroup();
     }
@@ -59,9 +59,10 @@ export class VexFlowMeasureRepeat {
             return;
         }
         const barlineX: number = beforeMiddle.PositionAndShape.RelativePosition.x + beforeMiddle.PositionAndShape.Size.width;
+        const scale: number = beforeMiddle.getStaffScale(beforeMiddle.rules);
         staffLine.SkyBottomLineCalculator.updateSkyLineInRange(
-            barlineX - VexFlowMeasureRepeat.NUMBER_HALF_WIDTH, barlineX + VexFlowMeasureRepeat.NUMBER_HALF_WIDTH,
-            -VexFlowMeasureRepeat.NUMBER_HEIGHT);
+            barlineX - VexFlowMeasureRepeat.NUMBER_HALF_WIDTH * scale, barlineX + VexFlowMeasureRepeat.NUMBER_HALF_WIDTH * scale,
+            -VexFlowMeasureRepeat.NUMBER_HEIGHT * scale);
     }
 
     /** Position relative to the owner's stave: skyline drawing runs before final stave positions are assigned. */
@@ -77,10 +78,10 @@ export class VexFlowMeasureRepeat {
     }
 
     /** Draws the unit length above a multi-measure repeat sign. */
-    private drawNumber(ctx: Vex.IRenderContext, stave: VF.Stave, centerX: number): void {
+    private drawNumber(ctx: Vex.IRenderContext, stave: VF.Stave, centerX: number, scale: number): void {
         // The patched TimeSignature API is not represented by its TypeScript declarations.
         const timeSig: any = new (VF.TimeSignature as any)(null, undefined, false);
-        timeSig.point = 40; // the null constructor skips the normal font-size initialization
+        timeSig.point = 40 * scale; // the null constructor skips the normal font-size initialization
         timeSig.setTimeSig("/" + this.measures.length);
         timeSig.setStave(stave);
         timeSig.x = centerX - timeSig.timeSig.glyph.getMetrics().width / 2;

@@ -110,8 +110,9 @@ export class StemmableNote extends Note {
       this.stem.setExtension(this.getStemExtension());
       const glyph = this.getTopGlyph() || this.getGlyph();
       this.stem.setOptions({
-        stem_up_y_offset: glyph.stem_up_y_offset,
-        stem_down_y_offset: glyph.stem_down_y_offset
+        // VexFlowPatch: scale with the staff. Most glyphs have no offsets: 0, not NaN.
+        stem_up_y_offset: (glyph.stem_up_y_offset || 0) * this.getStaffScale(),
+        stem_down_y_offset: (glyph.stem_down_y_offset || 0) * this.getStaffScale()
       });
     }
 
@@ -151,9 +152,12 @@ export class StemmableNote extends Note {
     }
 
     if (glyph) {
-      return this.getStemDirection() === 1
+      const extension = this.getStemDirection() === 1
         ? glyph.stem_up_extension
         : glyph.stem_down_extension;
+      // VexFlowPatch: scale the stem with the staff, as GraceNote does
+      const staffScale = this.getStaffScale();
+      return staffScale === 1 ? extension : (Stem.HEIGHT + extension) * staffScale - Stem.HEIGHT;
     }
 
     return 0;

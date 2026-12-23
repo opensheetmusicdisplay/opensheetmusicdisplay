@@ -96,15 +96,16 @@ export class AlignmentManager {
                     }
                     // Squeeze wedges
                     if ((expr as VexFlowContinuousDynamicExpression).squeeze) {
+                        const spacer: number = this.rules.DynamicExpressionSpacer * this.parentStaffline.Scale;
                         const nextExpression: AbstractGraphicalExpression = exprIdx < aes.length - 1 ? aes[exprIdx + 1] : undefined;
                         const prevExpression: AbstractGraphicalExpression = exprIdx > 0 ? aes[exprIdx - 1] : undefined;
                         if (nextExpression) {
                             const overlapRight: PointF2D = this.getOverlap(expr.PositionAndShape, nextExpression.PositionAndShape);
-                            (expr as VexFlowContinuousDynamicExpression).squeeze(-(overlapRight.x + this.rules.DynamicExpressionSpacer));
+                            (expr as VexFlowContinuousDynamicExpression).squeeze(-(overlapRight.x + spacer));
                         }
                         if (prevExpression) {
                             const overlapLeft: PointF2D = this.getOverlap(prevExpression.PositionAndShape, expr.PositionAndShape);
-                            (expr as VexFlowContinuousDynamicExpression).squeeze(overlapLeft.x + this.rules.DynamicExpressionSpacer);
+                            (expr as VexFlowContinuousDynamicExpression).squeeze(overlapLeft.x + spacer);
                         }
                     }
                 }

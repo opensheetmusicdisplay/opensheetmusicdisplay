@@ -72,7 +72,8 @@ export class FretHandFinger extends Modifier {
         numShiftR = right_shift + shiftR;
       }
 
-      const numWidth = num.getWidth() + num_spacing;
+      // VexFlowPatch: scale the gap between fingerings with the staff
+      const numWidth = num.getWidth() + num_spacing * note.getStaffScale();
       if (pos === Modifier.Position.LEFT) {
         num.setXShift(left_shift + numShiftL);
         num_shift = left_shift + numWidth; // spacing
@@ -126,23 +127,25 @@ export class FretHandFinger extends Modifier {
     this.setRendered();
     const ctx = this.context;
     const start = this.note.getModifierStartXY(this.position, this.index);
+    // VexFlowPatch: scale the offsets from the note with the staff. OSMD scales the font and width where it creates the fingering.
+    const scale = this.note.getStaffScale();
     let dot_x = start.x + this.x_shift + this.x_offset;
-    let dot_y = start.y + this.y_shift + this.y_offset + 5;
+    let dot_y = start.y + this.y_shift + this.y_offset + 5 * scale;
 
     switch (this.position) {
       case Modifier.Position.ABOVE:
-        dot_x -= 4;
-        dot_y -= 12;
+        dot_x -= 4 * scale;
+        dot_y -= 12 * scale;
         break;
       case Modifier.Position.BELOW:
-        dot_x -= 2;
-        dot_y += 10;
+        dot_x -= 2 * scale;
+        dot_y += 10 * scale;
         break;
       case Modifier.Position.LEFT:
         dot_x -= this.width;
         break;
       case Modifier.Position.RIGHT:
-        dot_x += 1;
+        dot_x += 1 * scale;
         break;
       default:
         throw new Vex.RERR('InvalidPostion', `The position ${this.position} does not exist`);

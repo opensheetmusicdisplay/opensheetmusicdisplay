@@ -113,6 +113,9 @@ export class KeySignature extends StaveModifier {
     this.placeGlyphOnLine(glyph, this.stave, acc.line);
     this.glyphs.push(glyph);
 
+    // VexFlowPatch: scale the space after the glyph like the glyph, which OSMD scales with the staff
+    extraWidth *= this.stave.getStaffScale();
+
     const xPosition = this.xPositions[this.xPositions.length - 1];
     const glyphWidth = glyph.getMetrics().width + extraWidth;
     // Store the next accidental's x position
