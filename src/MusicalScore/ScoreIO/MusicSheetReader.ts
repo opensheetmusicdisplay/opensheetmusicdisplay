@@ -641,7 +641,8 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
      * @param activeRhythm
      */
     private checkFractionsForEquivalence(maxInstrumentDuration: Fraction, activeRhythm: Fraction): void {
-        if (activeRhythm.Denominator > maxInstrumentDuration.Denominator) {
+        // only by a whole factor: e.g. 2/3 has no exact form over 4, and a numerator of 2.666... left a gap of 2e-16 to draw
+        if (activeRhythm.Denominator > maxInstrumentDuration.Denominator && activeRhythm.Denominator % maxInstrumentDuration.Denominator === 0) {
             const factor: number = activeRhythm.Denominator / maxInstrumentDuration.Denominator;
             maxInstrumentDuration.expand(factor);
         }
