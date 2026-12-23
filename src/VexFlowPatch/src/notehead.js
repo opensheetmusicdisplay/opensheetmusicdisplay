@@ -25,8 +25,9 @@ function L(...args) { if (NoteHead.DEBUG) Vex.L('Vex.Flow.NoteHead', args); }
 // * `x`: the x coordinate to draw at
 // * `y`: the y coordinate to draw at
 // * `stem_direction`: the direction of the stem
-function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace) {
-  const width = Flow.SLASH_NOTEHEAD_WIDTH;
+function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace, scale) {
+  // VexFlowPatch: scale the size with the staff, not the stroke width
+  const width = Flow.SLASH_NOTEHEAD_WIDTH * scale;
   ctx.save();
   ctx.setLineWidth(Flow.STEM_WIDTH);
 
@@ -40,7 +41,7 @@ function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace) {
 
   ctx.beginPath();
   ctx.moveTo(x, y + staveSpace);
-  ctx.lineTo(x, y + 1);
+  ctx.lineTo(x, y + scale); // VexFlowPatch: scaled
   ctx.lineTo(x + width, y - staveSpace);
   ctx.lineTo(x + width, y);
   ctx.lineTo(x, y + staveSpace);
@@ -53,11 +54,12 @@ function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace) {
   }
 
   if (Flow.durationToFraction(duration).equals(0.5)) {
-    const breve_lines = [-3, -1, width + 1, width + 3];
+    const breve_lines = [-3 * scale, -scale, width + scale, width + 3 * scale]; // VexFlowPatch: scaled
     for (let i = 0; i < breve_lines.length; i++) {
       ctx.beginPath();
-      ctx.moveTo(x + breve_lines[i], y - 10);
-      ctx.lineTo(x + breve_lines[i], y + 11);
+      // VexFlowPatch: scale breve line heights.
+      ctx.moveTo(x + breve_lines[i], y - 10 * scale);
+      ctx.lineTo(x + breve_lines[i], y + 11 * scale);
       ctx.stroke();
     }
   }
@@ -130,11 +132,13 @@ export class NoteHead extends Note {
     Vex.Merge(this.render_options, {
       // font size for note heads
       glyph_font_scale: head_options.glyph_font_scale || Flow.DEFAULT_NOTATION_FONT_SCALE,
+      // VexFlowPatch: for slash heads, which take the staff scale, not the grace/cue glyph scale
+      staff_scale: head_options.staff_scale || 1,
       // number of stroke px to the left and right of head
       stroke_px: 3,
     });
 
-    this.setWidth(this.glyph.getWidth(this.render_options.glyph_font_scale));
+    this.setWidth(this.glyph.getWidth(this.render_options.glyph_font_scale, this.render_options.staff_scale));
   }
 
   getCategory() { return NoteHead.CATEGORY; }
@@ -219,17 +223,19 @@ export class NoteHead extends Note {
     let head_x = this.getAbsoluteX();
     let y = this.y;
     if (this.custom_glyph) {
+      // VexFlowPatch: scale the custom glyph offsets with the staff
+      const scale = this.render_options.staff_scale;
       // head_x += this.x_shift; // somehow some new percussion glyphs need to not apply this.x_shift
-      head_x += this.x_shift_ledger_rest;
+      head_x += this.x_shift_ledger_rest * scale;
       if (this.stem_direction === Stem.UP) {
-        head_x += this.stem_up_x_offset;
+        head_x += this.stem_up_x_offset * scale;
         // VexFlowPatch: also allow notehead shift independent of stem length
-        y += (this.stem_up_y_shift || 0);
+        y += (this.stem_up_y_shift || 0) * scale;
       } else if (this.stem_direction === Stem.DOWN) {
-        head_x += this.stem_down_x_offset
-        y += (this.stem_down_y_shift || 0)
+        head_x += this.stem_down_x_offset * scale;
+        y += (this.stem_down_y_shift || 0) * scale;
       }
-      y += this.y_shift_ledger_rest;
+      y += this.y_shift_ledger_rest * scale;
     }
 
     L("Drawing note head '", this.note_type, this.duration, "' at", head_x, y);
@@ -244,7 +250,8 @@ export class NoteHead extends Note {
 
     if (this.note_type === 's') {
       const staveSpace = this.stave.getSpacingBetweenLines();
-      drawSlashNoteHead(ctx, this.duration, head_x, y, stem_direction, staveSpace);
+      // VexFlowPatch: the staff scale, as for the width in the constructor
+      drawSlashNoteHead(ctx, this.duration, head_x, y, stem_direction, staveSpace, this.render_options.staff_scale);
     } else {
       // Don't pass a 6th argument here: it is Glyph.renderGlyph's `nocache` flag, and a truthy
       // value disables the glyph outline cache and deletes the shared cached_outline, so the

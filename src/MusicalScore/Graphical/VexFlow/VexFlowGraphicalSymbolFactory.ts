@@ -34,6 +34,7 @@ import { BoundingBox } from "../BoundingBox";
 import { PlacementEnum } from "../../VoiceData/Expressions/AbstractExpression";
 import { VexFlowKeySignatureNote } from "./VexFlowKeySignatureNote";
 import { CollectionUtil } from "../../../Util/CollectionUtil";
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
 
 export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
     /**
@@ -53,8 +54,8 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
      * @param parentStaff
      * @returns {VexFlowStaffLine}
      */
-    public createStaffLine(parentSystem: MusicSystem, parentStaff: Staff): StaffLine {
-        return new VexFlowStaffLine(parentSystem, parentStaff);
+    public createStaffLine(parentSystem: MusicSystem, parentStaff: Staff, scale?: number): StaffLine {
+        return new VexFlowStaffLine(parentSystem, parentStaff, scale);
     }
 
     /**
@@ -63,8 +64,9 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
      * @param staff
      * @returns {VexFlowMeasure}
      */
-    public createGraphicalMeasure(sourceMeasure: SourceMeasure, staff: Staff, isTabMeasure: boolean = false): GraphicalMeasure {
-        return new VexFlowMeasure(staff, sourceMeasure, undefined);
+    public createGraphicalMeasure(sourceMeasure: SourceMeasure, staff: Staff, isTabMeasure: boolean = false,
+                                  staffScale: number = undefined): GraphicalMeasure {
+        return new VexFlowMeasure(staff, sourceMeasure, undefined, staffScale);
     }
 
     /**
@@ -177,6 +179,14 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
         const se: VexFlowStaffEntry = graphicalStaffEntry as VexFlowStaffEntry;
         const vfClefParams: { type: string, size: string, annotation: string } = VexFlowConverter.Clef(clefInstruction, "small");
         se.vfClefBefore = new VF.ClefNote(vfClefParams.type, vfClefParams.size, vfClefParams.annotation);
+        const measure: GraphicalMeasure = graphicalStaffEntry.parentMeasure;
+        const staffScale: number = measure.getStaffScale(measure.parentSourceMeasure.Rules);
+        if (staffScale !== 1) {
+            const clefNote: any = se.vfClefBefore;
+            VexFlowStaffScale.scaleClefGlyph(clefNote, staffScale);
+            clefNote.setStaffScale(staffScale); // for the octave annotation ("8", "15")
+            clefNote.setWidth(clefNote.glyph.getMetrics().width);
+        }
         return;
     }
 
@@ -197,6 +207,10 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
             (signature as any).setStyle({fillStyle: "#00000000", strokeStyle: "#00000000"});
             (signature.keySignature as any).hidden = true;
         }
+        const keyScale: number = measure.getStaffScale(rules);
+        if (keyScale !== 1) { // the glyphs are created when it's formatted
+            (signature.keySignature as any).glyphFontScale *= keyScale;
+        }
         (graphicalStaffEntry as VexFlowStaffEntry).vfKeys.push(signature);
     }
 
@@ -211,8 +225,9 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
                                 keyInstruction: KeyInstruction,
                                 transposeHalftones: number): void {
         const rules: EngravingRules = graphicalStaffEntry.parentMeasure.parentSourceMeasure.Rules; // TODO undefined sometimes
+        const staffScale: number = graphicalStaffEntry.parentMeasure.getStaffScale(rules);
         let xShift: number = 0;
-        const chordSymbolSpacing: number = rules.ChordSymbolXSpacing;
+        const chordSymbolSpacing: number = rules.ChordSymbolXSpacing * staffScale;
         for (const chordSymbolContainer of sourceStaffEntry.ChordContainers) {
             if (!chordSymbolContainer) { // undefined
                 continue;
@@ -234,7 +249,7 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
             const graphicalChordSymbolContainer: GraphicalChordSymbolContainer =
               new GraphicalChordSymbolContainer(chordSymbolContainer,
                                                 parentBbox,
-                                                rules.ChordSymbolTextHeight,
+                                                rules.ChordSymbolTextHeight * staffScale,
                                                 keyInstruction,
                                                 transposeHalftones,
                                                 rules
@@ -242,14 +257,14 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
             const placement: PlacementEnum = graphicalChordSymbolContainer.GetChordSymbolContainer.Placement;
             const graphicalLabel: GraphicalLabel = graphicalChordSymbolContainer.GraphicalLabel;
             if (placement === PlacementEnum.Below) {
-                graphicalLabel.PositionAndShape.RelativePosition.y = rules.StaffHeight + rules.ChordSymbolYOffset;
+                graphicalLabel.PositionAndShape.RelativePosition.y = (rules.StaffHeight + rules.ChordSymbolYOffset) * staffScale;
             } else {
-                graphicalLabel.PositionAndShape.RelativePosition.y -= rules.ChordSymbolYOffset;
+                graphicalLabel.PositionAndShape.RelativePosition.y -= rules.ChordSymbolYOffset * staffScale;
             }
             graphicalLabel.setLabelPositionAndShapeBorders(); // to get Size.width
             let extraXShiftForShortChordSymbols: number = 0;
-            if (graphicalLabel.PositionAndShape.Size.width < rules.ChordSymbolExtraXShiftWidthThreshold) {
-                extraXShiftForShortChordSymbols = rules.ChordSymbolExtraXShiftForShortChordSymbols;
+            if (graphicalLabel.PositionAndShape.Size.width < rules.ChordSymbolExtraXShiftWidthThreshold * staffScale) {
+                extraXShiftForShortChordSymbols = rules.ChordSymbolExtraXShiftForShortChordSymbols * staffScale;
             }
             graphicalLabel.PositionAndShape.RelativePosition.x += xShift + extraXShiftForShortChordSymbols;
             graphicalLabel.setLabelPositionAndShapeBorders();

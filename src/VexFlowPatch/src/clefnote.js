@@ -57,6 +57,13 @@ export class ClefNote extends Note {
     return this;
   }
 
+  // VexFlowPatch: the staff scale for the octave annotation ("8", "15"). The caller scales the clef glyph (setPoint()).
+  //   Stored where Note.getStaffScale() reads it.
+  setStaffScale(scale) {
+    this.render_options.staff_scale = scale;
+    return this;
+  }
+
   draw() {
     if (!this.stave) throw new Vex.RERR('NoStave', "Can't draw without a stave.");
 
@@ -74,14 +81,16 @@ export class ClefNote extends Note {
 
     // If the Vex.Flow.Clef has an annotation, such as 8va, draw it.
     if (this.clef_obj.annotation !== undefined) {
-      const attachment = new Glyph(this.clef_obj.annotation.code, this.clef_obj.annotation.point);
+      // VexFlowPatch: scale the annotation with the staff, like Clef does
+      const staffScale = this.getStaffScale();
+      const attachment = new Glyph(this.clef_obj.annotation.code, this.clef_obj.annotation.point * staffScale);
       if (!attachment.getContext()) {
         attachment.setContext(this.context);
       }
       attachment.setStave(this.stave);
       attachment.setYShift(
         this.stave.getYForLine(this.clef_obj.annotation.line) - this.stave.getYForGlyphs());
-      attachment.setXShift(this.clef_obj.annotation.x_shift);
+      attachment.setXShift(this.clef_obj.annotation.x_shift * staffScale);
       attachment.renderToStave(abs_x);
     }
   }

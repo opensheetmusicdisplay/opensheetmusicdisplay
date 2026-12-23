@@ -284,6 +284,12 @@ export class Stave extends Element {
     return this.options.spacing_between_lines_px;
   }
 
+  // VexFlowPatch: OSMD's Staff.Scale (option staff_scale), 1 by default. Not derived from the line spacing, which is
+  //   13 px for a TabStave at scale 1.
+  getStaffScale() {
+    return this.options.staff_scale || 1;
+  }
+
   getBoundingBox() {
     return new BoundingBox(this.x, this.y, this.width, this.getBottomY() - this.y);
   }
@@ -325,6 +331,18 @@ export class Stave extends Element {
   getYForTopText(line) {
     const l = line || 0;
     return this.getYForLine(-l - this.options.top_text_position);
+  }
+
+  // VexFlowPatch: getYForTopText() at its scale 1 distance above the top line. System-level marks (voltas, rehearsal
+  //   marks, repetition instructions) keep their size and distance on a scaled staff, and OSMD's skyline expects them there.
+  getYForTopTextUnscaled(line) {
+    const y = this.getYForTopText(line);
+    const scale = this.getStaffScale();
+    if (scale === 1) {
+      return y;
+    }
+    const l = line || 0;
+    return y + (l + this.options.top_text_position) * this.options.spacing_between_lines_px * (1 - 1 / scale);
   }
 
   getYForBottomText(line) {
@@ -620,6 +638,14 @@ export class Stave extends Element {
     }
 
     this.end_x = endModifiers.length === 1 ? this.x + this.width : x;
+    // VexFlowPatch: end the notes before the grown repeat dots of a lone end barline (Barline.setRepeatLayoutScale()).
+    //   With more end modifiers, x already includes them.
+    if (endModifiers.length === 1 && endModifiers[0].getRepeatDotsGrowth) {
+      const growth = endModifiers[0].getRepeatDotsGrowth().backward;
+      if (growth > 0) {
+        this.end_x -= growth;
+      }
+    }
     this.formatted = true;
   }
 

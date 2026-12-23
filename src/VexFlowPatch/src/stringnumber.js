@@ -91,7 +91,8 @@ export class StringNumber extends Modifier {
         num_shiftR = right_shift + shiftR;
       }
 
-      const num_width = num.getWidth() + num_spacing;
+      // VexFlowPatch: scale the gap between numbers with the staff
+      const num_width = num.getWidth() + num_spacing * note.getStaffScale();
       if (pos === Modifier.Position.LEFT) {
         num.setXShift(left_shift);
         num_shift = shift_left + num_width; // spacing
@@ -159,6 +160,8 @@ export class StringNumber extends Modifier {
     }
     this.setRendered();
 
+    // VexFlowPatch: scale the offsets from the note with the staff
+    const scale = this.note.getStaffScale();
     const line_space = this.note.stave.options.spacing_between_lines_px;
 
     const start = this.note.getModifierStartXY(this.position, this.index);
@@ -170,11 +173,11 @@ export class StringNumber extends Modifier {
       case Modifier.Position.BELOW: {
         const stem_ext = this.note.getStemExtents();
         let top = stem_ext.topY;
-        let bottom = stem_ext.baseY + 2;
+        let bottom = stem_ext.baseY + 2 * scale; // VexFlowPatch: scaled
 
         if (this.note.stem_direction === StaveNote.STEM_DOWN) {
           top = stem_ext.baseY;
-          bottom = stem_ext.topY - 2;
+          bottom = stem_ext.topY - 2 * scale;
         }
 
         if (this.position === Modifier.Position.ABOVE) {
@@ -191,10 +194,10 @@ export class StringNumber extends Modifier {
 
         break;
       } case Modifier.Position.LEFT:
-        dot_x -= (this.radius / 2) + 5;
+        dot_x -= (this.radius / 2) + 5 * scale; // VexFlowPatch: scaled
         break;
       case Modifier.Position.RIGHT:
-        dot_x += (this.radius / 2) + 6;
+        dot_x += (this.radius / 2) + 6 * scale;
         break;
       default:
         throw new Vex.RERR(
@@ -209,10 +212,10 @@ export class StringNumber extends Modifier {
     ctx.stroke();
     ctx.setFont(this.font.family, this.font.size, this.font.weight);
     const x = dot_x - ctx.measureText(this.string_number).width / 2;
-    ctx.fillText('' + this.string_number, x, dot_y + 4.5);
+    ctx.fillText('' + this.string_number, x, dot_y + 4.5 * scale); // VexFlowPatch: scaled
 
     if (this.last_note != null) {
-      const end = this.last_note.getStemX() - this.note.getX() + 5;
+      const end = this.last_note.getStemX() - this.note.getX() + 5 * scale;
       ctx.strokeStyle = '#000000';
       ctx.lineCap = 'round';
       ctx.lineWidth = 0.6;

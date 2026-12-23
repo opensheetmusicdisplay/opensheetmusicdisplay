@@ -25,10 +25,11 @@ export class VexFlowOctaveShift extends GraphicalOctaveShift {
     private supscript: string;
     /** Main text element */
     private text: string;
-    /** The stave text position the bracket is drawn at, in staff spaces like Vexflow's Stave options top_text_position (above)
-     *  and bottom_text_position (below): set by the calculator from the skyline or bottom line, see getTextBracket().
-     *  Undefined: the start stave's own. */
+    /** The stave text position the bracket is drawn at, in units: set by the calculator from the skyline or bottom line,
+     *  see getTextBracket(). Undefined: the start stave's own. */
     public textPosition: number;
+    /** The bracket's staff scale, set by the calculator. */
+    public staffScale: number = 1;
 
     /**
      * Create a new vexflow ocatve shift
@@ -151,6 +152,15 @@ export class VexFlowOctaveShift extends GraphicalOctaveShift {
             superscript: this.supscript,
             text: this.text,
         });
+        // scale the text, the dashes and the end hook with the staff
+        const staffScale: number = this.staffScale;
+        if (staffScale !== 1) {
+            const options: any = (vfBracket as any).render_options;
+            options.staff_scale = staffScale; // for the fixed distances in the patched TextBracket.draw()
+            options.bracket_height *= staffScale;
+            options.dash = options.dash.map((dash: number) => dash * staffScale);
+            (vfBracket as any).font.size *= staffScale;
+        }
         if (this.endsOnDifferentStaffLine) {
             // make bracket open-ended (--- instead of ---|) if not ending on current staffline
             (vfBracket as any).render_options.show_bracket = false;
@@ -162,7 +172,9 @@ export class VexFlowOctaveShift extends GraphicalOctaveShift {
             const staveOptions: any = start.getStave().options;
             const staveTextPosition: number = this.position === VF.TextBracket.Positions.TOP ?
                 staveOptions.top_text_position : staveOptions.bottom_text_position;
-            vfBracket.setLine((vfBracket as any).line + this.textPosition - staveTextPosition);
+            // Vexflow's lines are the stave's line distance: units / scale
+            const textPosition: number = this.textPosition / staffScale;
+            vfBracket.setLine((vfBracket as any).line + textPosition - staveTextPosition);
         }
         return vfBracket;
     }

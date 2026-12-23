@@ -117,9 +117,17 @@ export class GraceNoteGroup extends Modifier {
   preFormat() {
     if (this.preFormatted) return;
 
+    // VexFlowPatch: scale the space around the grace notes with the staff
+    this.formatter.setTickContextPaddingScale(this.getStaffScale());
     this.formatter.joinVoices([this.voice]).format([this.voice], 0);
     this.setWidth(this.formatter.getMinTotalWidth());
     this.preFormatted = true;
+  }
+
+  // VexFlowPatch: the grace notes' staff scale, 1 without notes
+  getStaffScale() {
+    const first = this.grace_notes[0];
+    return first ? first.getStaffScale() : 1;
   }
 
   beamNotes(grace_notes) {
@@ -186,7 +194,8 @@ export class GraceNoteGroup extends Modifier {
       });
 
       this.slur.render_options.cp2 = 12;
-      this.slur.render_options.y_shift = (is_stavenote ? 7 : 5) + this.render_options.slur_y_shift;
+      // VexFlowPatch: scale the slur's distance from the notes. StaveTie.renderTie() scales the curve itself.
+      this.slur.render_options.y_shift = (is_stavenote ? 7 : 5) * this.getStaffScale() + this.render_options.slur_y_shift;
       this.slur.setContext(this.context).draw();
     }
   }

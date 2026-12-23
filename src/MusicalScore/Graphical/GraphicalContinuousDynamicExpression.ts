@@ -47,6 +47,18 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
     /** The graphical measure where the parent continuous dynamic expression ends */
     public get EndMeasure(): GraphicalMeasure { return this.endMeasure; }
     public set EndMeasure(value: GraphicalMeasure) { this.endMeasure = value; }
+    /** WedgeOpeningLength at the staff's scale */
+    private get ScaledWedgeOpeningLength(): number {
+        return this.parentStaffLine?.ScaledWedgeOpeningLength ?? this.rules.WedgeOpeningLength;
+    }
+    /** WedgeMeasureBeginOpeningLength at the staff's scale */
+    private get ScaledWedgeMeasureBeginOpeningLength(): number {
+        return this.rules.WedgeMeasureBeginOpeningLength * (this.parentStaffLine?.Scale ?? 1);
+    }
+    /** WedgeMeasureEndOpeningLength at the staff's scale */
+    private get ScaledWedgeMeasureEndOpeningLength(): number {
+        return this.rules.WedgeMeasureEndOpeningLength * (this.parentStaffLine?.Scale ?? 1);
+    }
     /** The staff lin where the graphical dynamic expressions ends */
     public get EndStaffLine(): StaffLine { return this.endMeasure ? this.endMeasure.ParentStaffLine : undefined; }
     /**  Is true if this continuous expression is a wedge, that reaches over a system border and needs to be split into two. */
@@ -127,7 +139,7 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
      * @param wedgeLineWidth line width of the wedge
      */
     public createCrescendoLines(startX: number, endX: number, y: number,
-                                wedgeOpeningLength: number = this.rules.WedgeOpeningLength, wedgeLineWidth: number = this.rules.WedgeLineWidth): void {
+                                wedgeOpeningLength: number = this.ScaledWedgeOpeningLength, wedgeLineWidth: number = this.rules.WedgeLineWidth): void {
         const lineStart: PointF2D = new PointF2D(startX, y);
         const upperLineEnd: PointF2D = new PointF2D(endX, y - wedgeOpeningLength / 2);
         const lowerLineEnd: PointF2D = new PointF2D(endX, y + wedgeOpeningLength / 2);
@@ -144,7 +156,7 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
      * @param wedgeLineWidth line width of the wedge
      */
     public createFirstHalfCrescendoLines(startX: number, endX: number, y: number,
-                                         wedgeMeasureEndOpeningLength: number = this.rules.WedgeMeasureEndOpeningLength,
+                                         wedgeMeasureEndOpeningLength: number = this.ScaledWedgeMeasureEndOpeningLength,
                                          wedgeLineWidth: number = this.rules.WedgeLineWidth): void {
         const lineStart: PointF2D = new PointF2D(startX, y);
         const upperLineEnd: PointF2D = new PointF2D(endX, y - wedgeMeasureEndOpeningLength / 2);
@@ -163,8 +175,8 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
      * @param wedgeLineWidth line width of the wedge
      */
     public createSecondHalfCrescendoLines(startX: number, endX: number, y: number,
-                                          wedgeMeasureBeginOpeningLength: number = this.rules.WedgeMeasureBeginOpeningLength,
-                                          wedgeOpeningLength: number = this.rules.WedgeOpeningLength,
+                                          wedgeMeasureBeginOpeningLength: number = this.ScaledWedgeMeasureBeginOpeningLength,
+                                          wedgeOpeningLength: number = this.ScaledWedgeOpeningLength,
                                           wedgeLineWidth: number = this.rules.WedgeLineWidth): void {
         const upperLineStart: PointF2D = new PointF2D(startX, y - wedgeMeasureBeginOpeningLength / 2);
         const lowerLineStart: PointF2D = new PointF2D(startX, y + wedgeMeasureBeginOpeningLength / 2);
@@ -201,7 +213,7 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
      * @param wedgeLineWidth line width of the wedge
      */
     public createDiminuendoLines(startX: number, endX: number, y: number,
-                                 wedgeOpeningLength: number = this.rules.WedgeOpeningLength, wedgeLineWidth: number = this.rules.WedgeLineWidth): void {
+                                 wedgeOpeningLength: number = this.ScaledWedgeOpeningLength, wedgeLineWidth: number = this.rules.WedgeLineWidth): void {
         const upperWedgeStart: PointF2D = new PointF2D(startX, y - wedgeOpeningLength / 2);
         const lowerWedgeStart: PointF2D = new PointF2D(startX, y + wedgeOpeningLength / 2);
         const wedgeEnd: PointF2D = new PointF2D(endX, y);
@@ -218,8 +230,8 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
      * @param wedgeLineWidth line width of the wedge
      */
     public createFirstHalfDiminuendoLines(startX: number, endX: number, y: number,
-                                          wedgeOpeningLength: number = this.rules.WedgeOpeningLength,
-                                          wedgeMeasureEndOpeningLength: number = this.rules.WedgeMeasureEndOpeningLength,
+                                          wedgeOpeningLength: number = this.ScaledWedgeOpeningLength,
+                                          wedgeMeasureEndOpeningLength: number = this.ScaledWedgeMeasureEndOpeningLength,
                                           wedgeLineWidth: number = this.rules.WedgeLineWidth): void {
         const upperLineStart: PointF2D = new PointF2D(startX, y - wedgeOpeningLength / 2);
         const lowerLineStart: PointF2D = new PointF2D(startX, y + wedgeOpeningLength / 2);
@@ -237,7 +249,7 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
      * @param wedgeLineWidth line width of the wedge
      */
     public createSecondHalfDiminuendoLines(startX: number, endX: number, y: number,
-                                           wedgeMeasureBeginOpeningLength: number = this.rules.WedgeMeasureBeginOpeningLength,
+                                           wedgeMeasureBeginOpeningLength: number = this.ScaledWedgeMeasureBeginOpeningLength,
                                            wedgeLineWidth: number = this.rules.WedgeLineWidth): void {
         const upperLineStart: PointF2D = new PointF2D(startX, y - wedgeMeasureBeginOpeningLength / 2);
         const lowerLineStart: PointF2D = new PointF2D(startX, y + wedgeMeasureBeginOpeningLength / 2);
@@ -267,8 +279,8 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
      * Checks whether `this` is crescendo or diminuendo, helps avoid code duplication.
      */
     public createFirstHalfLines(startX: number, endX: number, y: number,
-        wedgeOpeningLength: number = this.rules.WedgeOpeningLength,
-        wedgeMeasureEndOpeningLength: number = this.rules.WedgeMeasureEndOpeningLength,
+        wedgeOpeningLength: number = this.ScaledWedgeOpeningLength,
+        wedgeMeasureEndOpeningLength: number = this.ScaledWedgeMeasureEndOpeningLength,
         wedgeLineWidth: number = this.rules.WedgeLineWidth
     ): void {
         if (this.ContinuousDynamic.DynamicType === ContDynamicEnum.crescendo) {
@@ -282,8 +294,8 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
 
     /** Wrapper for createSecondHalfCrescendoLines and createSecondHalfDiminuendoLines, see createFirstHalfLines. */
     public createSecondHalfLines(startX: number, endX: number, y: number,
-        wedgeMeasureBeginOpeningLength: number = this.rules.WedgeMeasureBeginOpeningLength,
-        wedgeOpeningLength: number = this.rules.WedgeOpeningLength,
+        wedgeMeasureBeginOpeningLength: number = this.ScaledWedgeMeasureBeginOpeningLength,
+        wedgeOpeningLength: number = this.ScaledWedgeOpeningLength,
         wedgeLineWidth: number = this.rules.WedgeLineWidth
     ): void {
         if (this.ContinuousDynamic.DynamicType === ContDynamicEnum.crescendo) {
@@ -310,7 +322,7 @@ export class GraphicalContinuousDynamicExpression extends AbstractGraphicalExpre
 
     /** Wrapper for createCrescendoLines and createDiminuendoLines, see createFirstHalfLines. */
     public createLines(startX: number, endX: number, y: number,
-        wedgeOpeningLength: number = this.rules.WedgeOpeningLength, wedgeLineWidth: number = this.rules.WedgeLineWidth
+        wedgeOpeningLength: number = this.ScaledWedgeOpeningLength, wedgeLineWidth: number = this.rules.WedgeLineWidth
     ): void {
         if (this.ContinuousDynamic.DynamicType === ContDynamicEnum.crescendo) {
             this.createCrescendoLines(startX, endX, y,

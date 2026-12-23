@@ -188,17 +188,21 @@ export class StaveConnector extends Element {
         ctx.fill();
         ctx.stroke();
         break;
-      } case StaveConnector.type.BRACKET:
-        topY -= 4;
-        botY += 4;
+      } case StaveConnector.type.BRACKET: {
+        // VexFlowPatch: scale the overhang and the hooks with the staff at each end
+        const topScale = this.top_stave.getStaffScale();
+        const botScale = this.bottom_stave.getStaffScale();
+        topY -= 4 * topScale;
+        botY += 4 * botScale;
         attachment_height = botY - topY;
         // VexFlowPatch: move a bracket by its x_shift, like a brace (setXShift() was ignored for a bracket),
         //   e.g. a bracket nested in another group's bracket, drawn in the next column left of it
         topX += this.x_shift;
-        Glyph.renderGlyph(ctx, topX - 5, topY - 3, 40, 'v1b', true);
-        Glyph.renderGlyph(ctx, topX - 5, botY + 3, 40, 'v10', true);
+        Glyph.renderGlyph(ctx, topX - 5, topY - 3 * topScale, 40 * topScale, 'v1b', true);
+        Glyph.renderGlyph(ctx, topX - 5, botY + 3 * botScale, 40 * botScale, 'v10', true);
         topX -= (this.width + 2);
         break;
+      }
       case StaveConnector.type.BOLD_DOUBLE_LEFT:
         drawBoldDoubleLine(ctx, this.type, topX + this.x_shift, topY, botY);
         break;

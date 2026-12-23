@@ -36,12 +36,16 @@ export abstract class StaffLine extends GraphicalObject {
     private staffHeight: number;
     private topLineOffset: number;
     private bottomLineOffset: number;
+    private scale: number;
 
     // For displaying Slurs
     protected graphicalSlurs: GraphicalSlur[] = [];
     protected graphicalGlissandi: GraphicalGlissando[] = [];
 
-    constructor(parentSystem: MusicSystem, parentStaff: Staff) {
+    /**
+     * @param scale The staffline's scale. Default: the staff's (Staff.getEffectiveScale()).
+     */
+    constructor(parentSystem: MusicSystem, parentStaff: Staff, scale?: number) {
         super();
         this.parentMusicSystem = parentSystem;
         this.parentStaff = parentStaff;
@@ -50,8 +54,39 @@ export abstract class StaffLine extends GraphicalObject {
         this.staffHeight = this.parentMusicSystem.rules.StaffHeight;
         this.topLineOffset = 0;
         this.bottomLineOffset = 4;
+        this.scale = scale ?? parentStaff.getEffectiveScale(this.parentMusicSystem.rules);
 
         this.calculateStaffLineOffsets();
+        if (this.scale !== 1) {
+            this.staffHeight *= this.scale;
+            this.topLineOffset *= this.scale;
+            this.bottomLineOffset *= this.scale;
+        }
+    }
+
+    /** The rules' staff height at this staffline's scale (not the TAB height). */
+    public get RulesStaffHeight(): number {
+        return this.parentMusicSystem.rules.StaffHeight * this.Scale;
+    }
+
+    /** EngravingRules.WedgeOpeningLength at this staffline's scale. */
+    public get ScaledWedgeOpeningLength(): number {
+        return this.parentMusicSystem.rules.WedgeOpeningLength * this.Scale;
+    }
+
+    /** EngravingRules.WedgeVerticalMargin at this staffline's scale. */
+    public get ScaledWedgeVerticalMargin(): number {
+        return this.parentMusicSystem.rules.WedgeVerticalMargin * this.Scale;
+    }
+
+    /** EngravingRules.WedgeHorizontalMargin at this staffline's scale. */
+    public get ScaledWedgeHorizontalMargin(): number {
+        return this.parentMusicSystem.rules.WedgeHorizontalMargin * this.Scale;
+    }
+
+    /** The staffline's scale (1 = 100%), see Staff.Scale. StaffHeight, TopLineOffset and BottomLineOffset include it. */
+    public get Scale(): number {
+        return this.scale;
     }
 
     /**

@@ -13,6 +13,9 @@ import { VexFlowInstrumentBrace } from "./VexFlowInstrumentBrace";
 import { SkyBottomLineCalculator } from "../SkyBottomLineCalculator";
 import { GroupSymbol } from "../../InstrumentalGroup";
 import { unitInPixels } from "./VexFlowMusicSheetDrawer";
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
+import Vex from "vexflow";
+import VF = Vex.Flow;
 
 export class VexFlowMusicSystem extends MusicSystem {
     constructor(id: number, rules: EngravingRules) {
@@ -46,6 +49,66 @@ export class VexFlowMusicSystem extends MusicSystem {
 
         this.boundingBox.XBordersHaveBeenSet = true;
         this.boundingBox.YBordersHaveBeenSet = true;
+    }
+
+    /**
+     * Gives the staves of each measure column the same note start, once the barlines are set. Only for a score with a scaled
+     * staff: with modifiers of different sizes, a stave can start its notes further right, e.g. after a time signature that
+     * formatBegModifiers() moved right, or after grown repeat dots.
+     */
+    public alignNoteStarts(): void {
+        const measureCount: number = Math.max(0, ...this.staffLines.map((staffLine: StaffLine): number => staffLine.Measures.length));
+        for (let measureIndex: number = 0; measureIndex < measureCount; measureIndex++) {
+            this.alignColumnNoteStarts(measureIndex);
+        }
+    }
+
+    /**
+     * Gives the staves of a measure column the furthest right of their note starts. Begin repeat barlines go to the same x in
+     * all staves. The notes start past grown repeat dots of a begin repeat or of a :||: before, also in staves without one.
+     * VexFlowMeasure.getLineWidth() reserved that room.
+     * @param measureIndex the index of the column's measures in their staff lines
+     */
+    private alignColumnNoteStarts(measureIndex: number): void {
+        let growth: number = 0;
+        const measures: VexFlowMeasure[] = [];
+        const staves: VF.Stave[] = [];
+        const beginRepeats: [VF.Stave, any][] = []; // any = VF.Barline
+        for (const staffLine of this.staffLines) {
+            const measure: VexFlowMeasure = staffLine.Measures[measureIndex] as VexFlowMeasure;
+            const stave: VF.Stave = measure?.getVFStave();
+            if (!stave) {
+                continue;
+            }
+            measures.push(measure);
+            staves.push(stave);
+            const begin: any = measure.getBeginBarline(); // any = VF.Barline
+            const previousEnd: any = (staffLine.Measures[measureIndex - 1] as VexFlowMeasure)?.getEndBarline(); // any = VF.Barline
+            if (begin?.getType() === VF.Barline.type.REPEAT_BEGIN) {
+                beginRepeats.push([stave, begin]);
+                growth = Math.max(growth, begin.getRepeatDotsGrowth().forward);
+            }
+            if (previousEnd?.getType() === VF.Barline.type.REPEAT_BOTH) {
+                growth = Math.max(growth, previousEnd.getRepeatDotsGrowth().forward);
+            }
+        }
+        if (staves.length === 0) {
+            return;
+        }
+        let noteStart: number = VexFlowStaffScale.getNoteStartOffset(staves);
+        if (beginRepeats.length > 0) {
+            const barlineX: number = Math.max(...beginRepeats.map(([stave, barline]: [VF.Stave, any]): number => barline.getX() - stave.getX()));
+            for (const [stave, barline] of beginRepeats) {
+                barline.setX(stave.getX() + barlineX); // Stave.format() keeps a barline x that is further right
+                noteStart = Math.max(noteStart, barlineX + barline.getWidth());
+            }
+            // the connectors at the begin repeat barlines (createSystemLine())
+            for (const measure of measures) {
+                measure.setRepeatBeginConnectorsX(barlineX);
+            }
+        }
+        noteStart += growth;
+        VexFlowStaffScale.setNoteStartOffset(staves, noteStart);
     }
 
     /**

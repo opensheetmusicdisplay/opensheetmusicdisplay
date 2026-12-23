@@ -40,8 +40,10 @@ export class Tremolo extends Modifier {
 
     this.setRendered();
     const stemDirection = this.note.getStemDirection();
+    // VexFlowPatch: scale the strokes and their offsets with the staff
+    const staffScale = this.note.getStaffScale();
     // VexFlowPatch: add y_spacing_scale
-    this.y_spacing = 4 * stemDirection * this.y_spacing_scale;
+    this.y_spacing = 4 * stemDirection * this.y_spacing_scale * staffScale;
     const start = this.note.getModifierStartXY(this.position, this.index);
     // VexFlowPatch: the strokes cross the stem, which moves with a note moved aside from another voice's note (x_shift),
     //   but getModifierStartXY() has no case for the CENTER position (undefined here), so it gives the unmoved x.
@@ -49,14 +51,14 @@ export class Tremolo extends Modifier {
     let y = this.note.stem.getExtents().topY;
     let scale = this.note.getCategory() === 'gracenotes' ? GraceNote.SCALE : 1;
     // VexFlowPatch: add extra stroke scale
-    scale *= this.extra_stroke_scale;
+    scale *= this.extra_stroke_scale * staffScale; // VexFlowPatch: and the staff scale
     if (stemDirection < 0) {
       y += Tremolo.YOFFSETSTEMDOWN * scale;
     } else {
       y += Tremolo.YOFFSETSTEMUP * scale;
     }
     if (this.note.beam) {
-      y += this.y_offset_for_beam * stemDirection;
+      y += this.y_offset_for_beam * stemDirection * staffScale; // VexFlowPatch: scaled
     }
 
     this.font = {
@@ -71,7 +73,7 @@ export class Tremolo extends Modifier {
       stroke_spacing: 10 * scale,
     };
 
-    x += stemDirection < 0 ? Tremolo.XOFFSETSTEMDOWN : Tremolo.XOFFSETSTEMUP;
+    x += (stemDirection < 0 ? Tremolo.XOFFSETSTEMDOWN : Tremolo.XOFFSETSTEMUP) * staffScale; // VexFlowPatch: scaled
     for (let i = 0; i < this.num; ++i) {
       Glyph.renderGlyph(this.context, x, y, this.render_options.font_scale, this.code);
       y += this.y_spacing;

@@ -6,6 +6,7 @@
 // that can be arpeggiated, brushed, rasquedo, etc.
 
 import { Vex } from './vex';
+import { Flow } from './tables'; // VexFlowPatch: for stabiliseScaled()
 import { Modifier } from './modifier';
 import { StaveNote } from './stavenote';
 import { Glyph } from './glyph';
@@ -109,7 +110,9 @@ export class Stroke extends Modifier {
     let ys = this.note.getYs();
     let topY = start.y;
     let botY = start.y;
-    const x = start.x - 5;
+    // VexFlowPatch: scale the offsets from the note with the staff, not the brush line's width. OSMD scales the glyphs.
+    const scale = this.note.getStaffScale();
+    const x = start.x - 5 * scale;
     const line_space = this.note.stave.options.spacing_between_lines_px;
 
     const notes = this.getModifierContext().getModifiers(this.note.getCategory());
@@ -123,6 +126,8 @@ export class Stroke extends Modifier {
       }
     }
 
+    // VexFlowPatch: test parity in default size px. Scale 1 keeps the exact old value.
+    const parityDistance = distance => scale === 1 ? distance : Math.round(distance / scale);
     let arrow;
     let arrow_shift_x;
     let arrow_y;
@@ -131,30 +136,30 @@ export class Stroke extends Modifier {
     switch (this.type) {
       case Stroke.Type.BRUSH_DOWN:
         arrow = 'vc3';
-        arrow_shift_x = -3;
-        arrow_y = topY - (line_space / 2) + 10;
+        arrow_shift_x = -3 * scale; // VexFlowPatch: scaled
+        arrow_y = topY - (line_space / 2) + 10 * scale;
         botY += (line_space / 2);
         break;
       case Stroke.Type.BRUSH_UP:
         arrow = 'v11';
-        arrow_shift_x = 0.5;
+        arrow_shift_x = 0.5 * scale;
         arrow_y = botY + (line_space / 2);
         topY -= (line_space / 2);
         break;
       case Stroke.Type.ROLL_DOWN:
       case Stroke.Type.RASQUEDO_DOWN:
         arrow = 'vc3';
-        arrow_shift_x = -3;
-        text_shift_x = this.x_shift + arrow_shift_x - 2;
+        arrow_shift_x = -3 * scale;
+        text_shift_x = this.x_shift + arrow_shift_x - 2 * scale;
         if (this.note instanceof StaveNote) {
           topY += 1.5 * line_space;
-          if ((botY - topY) % 2 !== 0) {
+          if (parityDistance(botY - topY) % 2 !== 0) {
             botY += 0.5 * line_space;
           } else {
             botY += line_space;
           }
           arrow_y = topY - line_space;
-          text_y = botY + line_space + 2;
+          text_y = botY + line_space + 2 * scale;
         } else {
           topY += 1.5 * line_space;
           botY += line_space;
@@ -165,12 +170,12 @@ export class Stroke extends Modifier {
       case Stroke.Type.ROLL_UP:
       case Stroke.Type.RASQUEDO_UP:
         arrow = 'v52';
-        arrow_shift_x = -4;
-        text_shift_x = this.x_shift + arrow_shift_x - 1;
+        arrow_shift_x = -4 * scale; // VexFlowPatch: scaled
+        text_shift_x = this.x_shift + arrow_shift_x - 1 * scale;
         if (this.note instanceof StaveNote) {
           arrow_y = line_space / 2;
           topY += 0.5 * line_space;
-          if ((botY - topY) % 2 === 0) {
+          if (parityDistance(botY - topY) % 2 === 0) {
             botY += line_space / 2;
           }
           arrow_y = botY + 0.5 * line_space;
@@ -190,30 +195,30 @@ export class Stroke extends Modifier {
         throw new Vex.RERR('InvalidType', `The stroke type ${this.type} does not exist`);
     }
 
+    // VexFlowPatch: scale the wave's offset
+    const drawWave = y => Glyph.renderGlyph(this.context, x + this.x_shift - 4 * scale,
+      y, this.render_options.font_scale, 'va3');
     // Draw the stroke
     if (this.type === Stroke.Type.BRUSH_DOWN || this.type === Stroke.Type.BRUSH_UP) {
       this.context.fillRect(x + this.x_shift, topY, 1, botY - topY);
     } else {
       if (this.note instanceof StaveNote) {
-        for (let i = topY; i <= botY; i += line_space) {
-          Glyph.renderGlyph(
-            this.context,
-            x + this.x_shift - 4,
-            i,
-            this.render_options.font_scale,
-            'va3'
-          );
+        // VexFlowPatch: keep the old loop at scale 1. On a scaled staff, count the waves, since adding the fractional
+        //   line_space builds up float error. Round it off before the floor.
+        if (scale === 1) {
+          for (let i = topY; i <= botY; i += line_space) {
+            drawWave(i);
+          }
+        } else {
+          const waveCount = Math.floor(Flow.stabiliseScaled((botY - topY) / line_space, scale)) + 1;
+          for (let i = 0; i < waveCount; i++) {
+            drawWave(topY + i * line_space);
+          }
         }
       } else {
         let i;
         for (i = topY; i <= botY; i += 10) {
-          Glyph.renderGlyph(
-            this.context,
-            x + this.x_shift - 4,
-            i,
-            this.render_options.font_scale,
-            'va3'
-          );
+          drawWave(i);
         }
         if (this.type === Stroke.Type.RASQUEDO_DOWN) {
           text_y = i + 0.25 * line_space;
