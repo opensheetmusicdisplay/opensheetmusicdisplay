@@ -2,6 +2,7 @@ import Vex from "vexflow";
 import VF = Vex.Flow;
 import {GraphicalMeasure} from "../GraphicalMeasure";
 import {VexFlowMeasureRepeat} from "./VexFlowMeasureRepeat";
+import {VexFlowSlashes} from "./VexFlowSlashes";
 import {SourceMeasure} from "../../VoiceData/SourceMeasure";
 import {Staff} from "../../VoiceData/Staff";
 import {StaffLine} from "../StaffLine";
@@ -612,6 +613,9 @@ export class VexFlowMeasure extends GraphicalMeasure {
             this.MeasureRepeat.draw(ctx, this);
         } else {
             this.drawNotes(ctx);
+            if (this.parentSourceMeasure?.SlashRegions.has(this.ParentStaff.idInMusicSheet)) {
+                VexFlowSlashes.draw(ctx, this);
+            }
         }
         ctx.closeGroup(); // close measure group
 
@@ -1630,6 +1634,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
                 const unbeamableNote: boolean =
                     gve.parentVoiceEntry.IsGrace || // don't beam grace notes
                     noteIsQuarterOrLonger || // don't beam quarter or longer notes
+                    gNote.sourceNote.ReplacedBySlash || // don't beam notes that aren't drawn
                     beamedNotes.includes(vfStaveNote);
                 if (unbeamableNote || startsNewGroup) { // end beam
                     if (consecutiveBeamableNotes.length >= 2) {

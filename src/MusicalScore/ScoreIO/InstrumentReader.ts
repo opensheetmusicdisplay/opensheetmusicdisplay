@@ -4,8 +4,10 @@ import {VoiceGenerator} from "./VoiceGenerator";
 import {Staff} from "../VoiceData/Staff";
 import {SourceMeasure} from "../VoiceData/SourceMeasure";
 import {SourceStaffEntry} from "../VoiceData/SourceStaffEntry";
+import {VerticalSourceStaffEntryContainer} from "../VoiceData/VerticalSourceStaffEntryContainer";
 import {ClefInstruction} from "../VoiceData/Instructions/ClefInstruction";
 import {KeyInstruction} from "../VoiceData/Instructions/KeyInstruction";
+import {SlashRegion} from "../VoiceData/SlashRegion";
 import {MeasureRepeatInstruction, MeasureRepeatType} from "../VoiceData/Instructions/MeasureRepeatInstruction";
 import {RhythmInstruction} from "../VoiceData/Instructions/RhythmInstruction";
 import {AbstractNotationInstruction} from "../VoiceData/Instructions/AbstractNotationInstruction";
@@ -46,6 +48,17 @@ import { musicXmlColorToCss } from "../../Common/DataObjects/XmlColor";
 //  public static readTempoInstruction(soundNode: IXmlElement, musicSheet: MusicSheet, currentXmlMeasureIndex: number): void { }
 //}
 
+
+/** A start or stop of slash notation (`<measure-style><slash>`). */
+interface ISlashChange {
+  time: Fraction;
+  /** Whether slashes are drawn from here on. Not after a stop, or with stems. */
+  slashes: boolean;
+  /** The time one slash stands for (`<slash-type>`), undefined for the beat of the time signature, which can change meanwhile. */
+  slashDuration: Fraction;
+  /** The voices written out beside the slashes. */
+  exceptVoices: number[];
+}
 
 /**
  * An InstrumentReader is used during the reading phase to keep parsing new measures from the MusicXML file
@@ -227,6 +240,7 @@ export class InstrumentReader {
               }
             }
             this.addAbstractInstruction(xmlNode, octavePlusOne, previousNode, currentFraction.clone());
+            this.readSlashes(xmlNode, currentFraction);
             if (currentFraction.Equals(new Fraction(0, 1)) &&
                 this.isAttributesNodeAtBeginOfMeasure(this.xmlMeasureList[this.currentXmlMeasureIndex], xmlNode)) {
               this.saveAbstractInstructionList(this.instrument.Staves.length, true);
@@ -948,6 +962,138 @@ export class InstrumentReader {
     key.Parent = entry;
     const position: number = entry.Instructions[0] instanceof ClefInstruction ? 1 : 0;
     entry.Instructions.splice(position, 0, key);
+  }
+
+  /** The start and stop declarations of slash notation in the current measure by staff index in the instrument. */
+  private slashChanges: ISlashChange[][] = [];
+  /** The declaration that the staves of the instrument in slash notation at the start of the current measure follow. */
+  private openSlashes: ISlashChange[] = [];
+
+  /** Reads the declarations of slash notation without stems. With stems, the notes give the rhythm: they stay as they are. */
+  private readSlashes(attributesNode: IXmlElement, time: Fraction): void {
+    for (const measureStyleNode of attributesNode.elements("measure-style")) {
+      const slashNode: IXmlElement = measureStyleNode.element("slash");
+      if (!slashNode) {
+        continue;
+      }
+      const change: ISlashChange = { time: time.clone(), slashes: false, slashDuration: undefined, exceptVoices: [] };
+      if (slashNode.attribute("type")?.value === "start" && slashNode.attribute("use-stems")?.value !== "yes") {
+        change.slashes = true;
+        change.slashDuration = this.readSlashDuration(slashNode);
+        change.exceptVoices = slashNode.elements("except-voice").map((node: IXmlElement): number => parseInt(node.value, 10));
+      }
+      const staffNumber: number = parseInt(measureStyleNode.attribute("number")?.value, 10);
+      for (let staffIndex: number = 0; staffIndex < this.instrument.Staves.length; staffIndex++) {
+        if (isNaN(staffNumber) || staffIndex === staffNumber - 1) { // an omitted number applies to every staff in the part
+          (this.slashChanges[staffIndex] ??= []).push(change);
+        }
+      }
+    }
+  }
+
+  /** The time one slash stands for by `<slash-type>` and its `<slash-dot>`s, undefined without a valid one. */
+  private readSlashDuration(slashNode: IXmlElement): Fraction {
+    const slashType: string = slashNode.element("slash-type")?.value.trim();
+    if (slashType) {
+      try {
+        const duration: Fraction = NoteTypeHandler.getNoteDurationFromType(slashType);
+        const undotted: Fraction = duration.clone();
+        for (let dot: number = 1; dot <= slashNode.elements("slash-dot").length; dot++) {
+          duration.Add(new Fraction(undotted.GetExpandedNumerator(), undotted.Denominator * Math.pow(2, dot)));
+        }
+        return duration;
+      } catch {
+        log.debug("InstrumentReader.readSlashDuration: unknown slash-type " + slashType);
+      }
+    }
+    return undefined;
+  }
+
+  /** The beat of the current time signature. */
+  private getBeatDuration(): Fraction {
+    const rhythm: Fraction = this.activeRhythm?.Rhythm;
+    if (!rhythm) {
+      return new Fraction(1, 4);
+    }
+    // the beat of 6/8, 9/8 and 12/8 is dotted. 3/8 is mostly counted in eighths.
+    const compound: boolean = rhythm.Denominator >= 8 && rhythm.Numerator > 3 && rhythm.Numerator % 3 === 0;
+    return new Fraction(compound ? 3 : 1, rhythm.Denominator);
+  }
+
+  /** What applies in the current measure of a staff, in order: what was open at its start, and the declarations in it. The last of
+   *  several at the same time. */
+  private slashChangesInMeasure(staffIndex: number): ISlashChange[] {
+    const changes: ISlashChange[] = this.openSlashes[staffIndex] ? [{ ...this.openSlashes[staffIndex], time: new Fraction(0, 1) }] : [];
+    // The sort is stable: declarations at the same time stay in the order of the file.
+    for (const change of (this.slashChanges[staffIndex] ?? []).sort((a, b) => a.time.RealValue - b.time.RealValue)) {
+      if (changes[changes.length - 1]?.time.Equals(change.time)) {
+        changes.pop();
+      }
+      changes.push(change);
+    }
+    return changes;
+  }
+
+  /** The length the current measure needs for its slashes: they can stand without notes, only with a `<forward>`.
+   *  0 if there is nothing at all in the measure, undefined if it isn't in slash notation. */
+  public getSlashedMeasureLength(): Fraction {
+    const slashed: boolean = this.instrument.Staves.some((_, staffIndex) =>
+      this.slashChangesInMeasure(staffIndex).some(change => change.slashes && change.time.lt(this.measureEndFraction)));
+    return slashed || this.slashesContinueAt(this.measureEndFraction) ? this.measureEndFraction.clone() : undefined;
+  }
+
+  /** Whether the current measure goes on after the length its notes and `<forward>`s give it: they end at slashes that have a
+   *  chord symbol there, or there are none. */
+  public slashesContinueAt(length: Fraction): boolean {
+    const container: VerticalSourceStaffEntryContainer = this.currentMeasure.VerticalSourceStaffEntryContainers
+      .find(({Timestamp}) => Timestamp.Equals(length));
+    return this.instrument.Staves.some((_, staffIndex) => {
+      const change: ISlashChange = this.slashChangesInMeasure(staffIndex).filter(({time}) => !length.lt(time)).pop();
+      return change?.slashes && (length.RealValue === 0 ||
+        container?.StaffEntries[this.inSourceMeasureInstrumentIndex + staffIndex]?.ChordContainers.length > 0);
+    });
+  }
+
+  /** Saves which parts of the current measure are in slash notation, and hides the notes the slashes stand for.
+   *  Called when the duration of the measure is known. */
+  public saveSlashRegions(): void {
+    for (let staffIndex: number = 0; staffIndex < this.instrument.Staves.length; staffIndex++) {
+      const regions: SlashRegion[] = [];
+      const globalStaffIndex: number = this.inSourceMeasureInstrumentIndex + staffIndex;
+      const changes: ISlashChange[] = this.slashChangesInMeasure(staffIndex);
+      changes.forEach((change, i) => {
+        const end: Fraction = changes[i + 1]?.time ?? this.currentMeasure.Duration;
+        if (change.slashes && change.time.lt(end)) {
+          regions.push(new SlashRegion(this.instrument.Staves[staffIndex], change.time, end,
+                                       change.slashDuration ?? this.getBeatDuration()));
+          this.hideNotesInSlashes(globalStaffIndex, change.time, end, change.exceptVoices);
+        }
+      });
+      const last: ISlashChange = changes[changes.length - 1];
+      this.openSlashes[staffIndex] = last?.slashes ? last : undefined;
+      if (regions.length > 0) {
+        this.currentMeasure.SlashRegions.set(globalStaffIndex, regions);
+      }
+    }
+    this.slashChanges = [];
+  }
+
+  /** Hides the notes from start to before end, except those of the voices written out beside the slashes (`<except-voice>`). */
+  private hideNotesInSlashes(globalStaffIndex: number, start: Fraction, end: Fraction, exceptVoices: number[]): void {
+    for (const container of this.currentMeasure.VerticalSourceStaffEntryContainers) {
+      if (container.Timestamp.lt(start) || !container.Timestamp.lt(end)) {
+        continue;
+      }
+      for (const voiceEntry of container.StaffEntries[globalStaffIndex]?.VoiceEntries ?? []) {
+        if (exceptVoices.includes(voiceEntry.ParentVoice.VoiceId)) {
+          continue;
+        }
+        for (const note of voiceEntry.Notes) {
+          note.PrintObject = false;
+          note.IsInSlashes = true;
+        }
+      }
+    }
   }
 
   /** Measure-repeat lengths supported by the renderer. */

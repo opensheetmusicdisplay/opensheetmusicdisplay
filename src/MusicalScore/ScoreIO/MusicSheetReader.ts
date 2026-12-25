@@ -216,6 +216,9 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
                 this.checkSourceMeasureForNullEntries();
                 sourceMeasureCounter = this.setSourceMeasureDuration(instrumentReaders, sourceMeasureCounter);
                 for (const instrumentReader of instrumentReaders) {
+                    instrumentReader.saveSlashRegions();
+                }
+                for (const instrumentReader of instrumentReaders) {
                     instrumentReader.finalizeKeyInstructions();
                 }
                 this.checkSourceMeasureForNullEntries(); // a measure-end key may have left an empty entry
@@ -586,11 +589,20 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
             }
         }
         const instrumentsDurations: Fraction[] = this.currentMeasure.calculateInstrumentsDuration(this.musicSheet, instrumentsMaxTieNoteFractions);
+        const slashedLengths: Fraction[] = instrumentReaders.map(instrumentReader => instrumentReader.getSlashedMeasureLength());
+        slashedLengths.forEach((length, i) => {
+            if (length && instrumentsDurations[i].lt(length)) {
+                instrumentsDurations[i] = length;
+            }
+        });
         let maxInstrumentDuration: Fraction = new Fraction(0, 1);
         for (const instrumentsDuration of instrumentsDurations) {
             if (maxInstrumentDuration.lt(instrumentsDuration)) {
                 maxInstrumentDuration = instrumentsDuration;
             }
+        }
+        if (maxInstrumentDuration.lt(activeRhythm) && instrumentReaders.some(reader => reader.slashesContinueAt(maxInstrumentDuration))) {
+            maxInstrumentDuration = activeRhythm.clone(); // the slashes fill the measure
         }
         if (Fraction.Equal(maxInstrumentDuration, activeRhythm)) {
             this.checkFractionsForEquivalence(maxInstrumentDuration, activeRhythm);
@@ -610,6 +622,11 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
         // if (this.currentMeasure.Duration.Numerator === 0) {
         //     this.currentMeasure.Duration = activeRhythm; // might be related to #1073
         // }
+        slashedLengths.forEach((length, i) => {
+            if (length && instrumentReaders[i].slashesContinueAt(instrumentsDurations[i])) {
+                instrumentsDurations[i] = maxInstrumentDuration; // e.g. only chord symbols: the slashes fill the measure
+            }
+        });
         this.currentMeasure.ActiveTimeSignature = activeRhythm;
         this.currentMeasure.MeasureNumber = sourceMeasureCounter;
         for (let i: number = 0; i < instrumentsDurations.length; i++) {

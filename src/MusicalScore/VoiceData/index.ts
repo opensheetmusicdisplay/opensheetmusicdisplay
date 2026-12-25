@@ -9,6 +9,7 @@ export * from "./Note";
 export * from "./Notehead";
 export * from "./NoteType";
 export * from "./OrnamentContainer";
+export * from "./SlashRegion";
 export * from "./SourceMeasure";
 export * from "./SourceStaffEntry";
 export * from "./Staff";
