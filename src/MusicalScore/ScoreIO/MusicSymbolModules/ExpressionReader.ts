@@ -782,7 +782,26 @@ export class ExpressionReader {
                                            fromNotation: boolean): void {
         if (dynamicsNode.hasElements) {
             const numberXml: number = this.readNumber(dynamicsNode); // probably never given, just to comply with createExpressionIfNeeded()
-            const dynamicsElements: IXmlElement[] = dynamicsNode.elements();
+            let dynamicsElements: IXmlElement[] = dynamicsNode.elements();
+            // Text beside a dynamic, e.g. <mp/><other-dynamics>sub.</other-dynamics>, is words on the line of the dynamic: it
+            //   isn't set in the dynamic's bold letters, and the dynamic stays at its note.
+            //   Dynamic letters and punctuation, e.g. the brackets of "(f)", are part of the marking.
+            const isText: (element: IXmlElement) => boolean = (element: IXmlElement): boolean =>
+                element.name === "other-dynamics" && !/^[pfmsrzn\s()[\]{}<>.,:;+=\-–—/]+$/i.test(element.value.trim());
+            const isSymbol: (element: IXmlElement) => boolean = (element: IXmlElement): boolean => !isText(element);
+            const firstSymbol: number = dynamicsElements.findIndex(isSymbol);
+            const lastSymbol: number = dynamicsElements.length - 1 - dynamicsElements.slice().reverse().findIndex(isSymbol);
+            let wordsBefore: string = "";
+            let wordsAfter: string = "";
+            // only beside a dynamic: not between a text and e.g. a "-" after it
+            if (dynamicsElements.some((element: IXmlElement): boolean =>
+                element.name !== "other-dynamics" || (isSymbol(element) && /[pfmsrzn]/i.test(element.value)))) {
+                const textOf: (elements: IXmlElement[]) => string = (elements: IXmlElement[]): string =>
+                    elements.map((element: IXmlElement): string => element.value.trim()).join(" ").trim();
+                wordsBefore = textOf(dynamicsElements.slice(0, firstSymbol));
+                wordsAfter = textOf(dynamicsElements.slice(lastSymbol + 1));
+                dynamicsElements = dynamicsElements.slice(firstSymbol, lastSymbol + 1);
+            }
             // A single <dynamics> element may contain multiple symbols, e.g. <sf/><mp/>.
             const expressionText: string = dynamicsElements
                 .map((element: IXmlElement): string => element.name === "other-dynamics" ? element.value : element.name)
@@ -796,7 +815,8 @@ export class ExpressionReader {
                 // Compare with the active dynamic expression and only add it if there is a change in dynamic
                 // Exception is when a repetition starts here, where the "repeated" dynamic might be desired.
                 // see PR #767 where this was removed
-                if (currentMeasure.Rules?.IgnoreRepeatedDynamics) {
+                // A marking with text beside it, e.g. "mp sub." after "mp", says more than the last one: it isn't a repetition.
+                if (currentMeasure.Rules?.IgnoreRepeatedDynamics && !wordsBefore && !wordsAfter) {
                     // Compare the whole marking, not just its playback enum (the first symbol of a combined marking):
                     //   <sf/><p/> right after <sf/><mp/> is a different marking, not a repeated sf.
                     if (this.activeInstantaneousDynamic?.DynamicExpression?.toLowerCase() === expressionText.toLowerCase()) {
@@ -846,8 +866,36 @@ export class ExpressionReader {
                                                                                          instantaneousDynamicExpression.DynEnum);
                 }
                 //}
+                this.addWordsBesideDynamic(wordsBefore, dynamicsNode, currentMeasure, true);
+                this.addWordsBesideDynamic(wordsAfter, dynamicsNode, currentMeasure, false);
             }
         }
+    }
+    /** Adds the text of a `<dynamics>` element with a dynamic beside it as italic words before or after that dynamic (see
+     *  MusicSheetCalculator.placeWordsBesideSameTimeDynamic()). They get a MultiExpression of their own, next to the dynamic's in
+     *  the list, and don't become the current one: `<words>` don't join them, and a second dynamic there still combines. */
+    private addWordsBesideDynamic(text: string, dynamicsNode: IXmlElement, currentMeasure: SourceMeasure, beforeDynamic: boolean): void {
+        if (!text) {
+            return;
+        }
+        const expressions: MultiExpression[] = currentMeasure.StaffLinkedExpressions[this.globalStaffIndex];
+        const timestamp: Fraction = this.getMultiExpression.Timestamp;
+        const index: number = expressions.indexOf(this.getMultiExpression) + (beforeDynamic ? 0 : 1);
+        const neighbor: MultiExpression = expressions[beforeDynamic ? index - 1 : index];
+        if (neighbor?.Timestamp.Equals(timestamp) &&
+            neighbor.UnknownList.some((other: UnknownExpression): boolean =>
+                other.isDynamicText && other.Label === text && other.Placement === this.placement)) {
+            return; // already on that side, e.g. the same direction given twice in a row
+        }
+        const words: UnknownExpression = new UnknownExpression(
+            text, this.placement, this.musicSheet.Rules.UnknownExpressionTextAlignment, this.staffNumber);
+        words.fontStyle = FontStyles.Italic;
+        words.isDynamicText = true;
+        words.YPositionXml = ExpressionReader.readYPositionXml(dynamicsNode);
+        words.parentMeasure = currentMeasure;
+        const multiExpression: MultiExpression = new MultiExpression(currentMeasure, Fraction.createFromFraction(timestamp));
+        multiExpression.addExpression(words, "");
+        expressions.splice(index, 0, multiExpression);
     }
     private interpretWords(wordsNode: IXmlElement, text: string, currentMeasure: SourceMeasure, inSourceMeasureCurrentFraction: Fraction): void {
         if (currentMeasure.Rules.IgnoreBracketsWords && (
