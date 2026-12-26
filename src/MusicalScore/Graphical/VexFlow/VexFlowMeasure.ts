@@ -1946,7 +1946,12 @@ export class VexFlowMeasure extends GraphicalMeasure {
                         this.rules.TabTupletsBracketed
                       );
                       let location: number = VF.Tuplet.LOCATION_TOP;
-                      if (tuplet.tupletLabelNumberPlacement === PlacementEnum.Below) {
+                      // Beaming resolves automatic stems after the XML reader has chosen its fallback placement.
+                      const first: VF.StaveNote = tupletStaveNotes[0];
+                      const beam: VF.Beam = (first as any).beam;
+                      if (!tuplet.PlacementFromXml && beam && tupletStaveNotes.every((note: VF.StaveNote) => (note as any).beam === beam)) {
+                          location = first.getStemDirection() === VF.Stem.DOWN ? VF.Tuplet.LOCATION_BOTTOM : VF.Tuplet.LOCATION_TOP;
+                      } else if (tuplet.tupletLabelNumberPlacement === PlacementEnum.Below) {
                           location = VF.Tuplet.LOCATION_BOTTOM;
                       }
                       let yOffset: number = 0;

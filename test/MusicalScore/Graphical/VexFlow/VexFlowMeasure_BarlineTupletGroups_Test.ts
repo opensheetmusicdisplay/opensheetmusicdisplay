@@ -80,6 +80,19 @@ describe("Barline and tuplet SVG groups", (): void => {
         expect(emptyGroups("vf-stavebarline"), "empty groups, e.g. of the measures' begin barlines").to.equal(0);
     });
 
+    it("places triplet numbers on the beam side unless MusicXML specifies placement", async (): Promise<void> => {
+        osmd.EngravingRules.TupletNumberLimitConsecutiveRepetitions = false;
+        const high: string = triplet(2, "eighth", 'bracket="no"').replace(/<octave>4/g, "<octave>5");
+        const above: string = high.replace('bracket="no"', 'bracket="no" placement="above"');
+        const below: string = high.replace('bracket="no"', 'bracket="no" placement="below"');
+        await osmd.load(score([high + above + below + note(6, "quarter")]));
+        osmd.render();
+        const numbers: NodeListOf<SVGGraphicsElement> = div.querySelectorAll(".vf-tuplet");
+        expect(numbers.length).to.equal(3);
+        expect(numbers[2].getBBox().y).to.be.greaterThan(numbers[1].getBBox().y);
+        expect(numbers[0].getBBox().y).to.equal(numbers[2].getBBox().y);
+    });
+
     it("draws tuplets in g.vf-tuplet, a beamed triplet's number as path.vf-tuplet, no group for one without shapes", async (): Promise<void> => {
         await osmd.load(score([
             triplet(2, "eighth", "bracket=\"no\"") + triplet(4, "quarter", "bracket=\"yes\"") + note(6, "quarter"),
