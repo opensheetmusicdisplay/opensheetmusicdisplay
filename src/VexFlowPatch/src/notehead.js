@@ -25,8 +25,8 @@ function L(...args) { if (NoteHead.DEBUG) Vex.L('Vex.Flow.NoteHead', args); }
 // * `x`: the x coordinate to draw at
 // * `y`: the y coordinate to draw at
 // * `stem_direction`: the direction of the stem
-function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace) {
-  const width = Flow.SLASH_NOTEHEAD_WIDTH;
+function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace, scale) {
+  const width = Flow.SLASH_NOTEHEAD_WIDTH * scale;
   ctx.save();
   ctx.setLineWidth(Flow.STEM_WIDTH);
 
@@ -39,11 +39,13 @@ function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace) {
   if (!fill) x -= (Flow.STEM_WIDTH / 2) * stem_direction;
 
   ctx.beginPath();
-  ctx.moveTo(x, y + staveSpace);
-  ctx.lineTo(x, y + 1);
-  ctx.lineTo(x + width, y - staveSpace);
+  // Keep the stem attachment at the center line, with less ink for filled slashes.
+  const halfHeight = staveSpace * scale * (fill ? 0.75 : 1);
+  ctx.moveTo(x, y + halfHeight);
+  ctx.lineTo(x, fill ? y : y + 1);
+  ctx.lineTo(x + width, y - halfHeight);
   ctx.lineTo(x + width, y);
-  ctx.lineTo(x, y + staveSpace);
+  ctx.lineTo(x, y + halfHeight);
   ctx.closePath();
 
   if (fill) {
@@ -126,6 +128,7 @@ export class NoteHead extends Note {
 
     this.style = head_options.style;
     this.slashed = head_options.slashed;
+    this.headScale = head_options.scale || 1;
 
     Vex.Merge(this.render_options, {
       // font size for note heads
@@ -236,7 +239,11 @@ export class NoteHead extends Note {
 
     // Begin and end positions for head.
     const stem_direction = this.stem_direction;
-    const glyph_font_scale = this.render_options.glyph_font_scale;
+    const glyph_font_scale = this.render_options.glyph_font_scale * this.headScale;
+    // Shrink towards the stem. Displaced heads sit on the opposite side.
+    if ((stem_direction === Stem.UP) !== !!this.displaced) {
+      head_x += this.width * (1 - this.headScale);
+    }
 
     if (this.style) {
       this.applyStyle(ctx);
@@ -244,7 +251,7 @@ export class NoteHead extends Note {
 
     if (this.note_type === 's') {
       const staveSpace = this.stave.getSpacingBetweenLines();
-      drawSlashNoteHead(ctx, this.duration, head_x, y, stem_direction, staveSpace);
+      drawSlashNoteHead(ctx, this.duration, head_x, y, stem_direction, staveSpace, this.headScale);
     } else {
       // Don't pass a 6th argument here: it is Glyph.renderGlyph's `nocache` flag, and a truthy
       // value disables the glyph outline cache and deletes the shared cached_outline, so the
@@ -252,6 +259,16 @@ export class NoteHead extends Note {
       // with the same key, keeps re-splitting too). The notehead's SVG id comes from openGroup,
       // not from this call, so omitting it does not change the rendered output.
       Glyph.renderGlyph(ctx, head_x, y, glyph_font_scale, this.glyph_code);
+      if (this.slashed) {
+        const width = this.width * this.headScale;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineWidth(Flow.STEM_WIDTH * this.headScale);
+        ctx.moveTo(head_x, y + width * 0.6);
+        ctx.lineTo(head_x + width, y - width * 0.6);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     if (this.style) {
