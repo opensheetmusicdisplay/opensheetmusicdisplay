@@ -125,7 +125,7 @@ export class Stem extends Element {
   }
 
   // Render the stem onto the canvas
-  draw() {
+  draw(tipInset = 0) {
     this.setRendered();
     if (this.hide) return;
     const ctx = this.checkContext();
@@ -151,7 +151,7 @@ export class Stem extends Element {
     // The offset from the stem's base which is required fo satisfy the stemlet height
     const stemletYOffset = this.isStemlet
       ? stemHeight - this.stemletHeight * this.stem_direction
-      : 0;
+      : (this.headInset || 0) * stem_direction;
 
     // Draw the stem
     ctx.save();
@@ -159,7 +159,7 @@ export class Stem extends Element {
     ctx.beginPath();
     ctx.setLineWidth(Stem.WIDTH);
     ctx.moveTo(stem_x, stem_y - stemletYOffset);
-    ctx.lineTo(stem_x, stem_y - stemHeight - (this.renderHeightAdjustment * stem_direction));
+    ctx.lineTo(stem_x, stem_y - stemHeight - ((this.renderHeightAdjustment - tipInset) * stem_direction));
     if (ctx.svg) {
         const strokeAttributes = {class: Vex.Prefix("stem")};
         if (this.id) {
