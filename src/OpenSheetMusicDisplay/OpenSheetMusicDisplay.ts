@@ -462,7 +462,8 @@ export class OpenSheetMusicDisplay {
 
     /** Whether the graphic has to be created again before it's rendered: after a change of the transposition or of the
      *  visible voices, which apply when it's created (see GraphicalMusicSheet.TranspositionChanged and VoiceVisibilityChanged),
-     *  or for a draw range that would divide the multiple rest measures otherwise (see MusicSheetCalculator.multiRestsFitDrawRange()).
+     *  or for a draw range that would divide the multiple rest measures otherwise, or a RenderMeasureRepeats change that affects them
+     *   (see MusicSheetCalculator.multiRestsFitDrawRange()).
      *  @param drawRange the first and the last measure to draw (source measure indices, see getDrawRangeIndices())
      */
     private graphicOutdated(drawRange: [number, number]): boolean {
@@ -535,6 +536,7 @@ export class OpenSheetMusicDisplay {
      *  see GraphicalMusicSheet.TranspositionChanged and VoiceVisibilityChanged. It does so too when the draw range
      *  (drawFromMeasureNumber, drawUpToMeasureNumber) begins or ends inside a multiple rest measure, which is divided there,
      *  or one was divided for the previous draw range (see MusicSheetCalculator.multiRestsFitDrawRange()).
+     *  Likewise after a change of EngravingRules.RenderMeasureRepeats, if a repeated or pattern measure could be part of one.
      */
     public render(): void {
         if (this.destroyed) {

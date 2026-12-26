@@ -38,6 +38,7 @@ import { TextAlignmentEnum } from "../../Common/Enums/TextAlignment";
 import { VerticalGraphicalStaffEntryContainer } from "./VerticalGraphicalStaffEntryContainer";
 import { KeyInstruction } from "../VoiceData/Instructions/KeyInstruction";
 import { AbstractNotationInstruction } from "../VoiceData/Instructions/AbstractNotationInstruction";
+import { MeasureRepeatInstruction, MeasureRepeatType } from "../VoiceData/Instructions/MeasureRepeatInstruction";
 import { TechnicalInstruction, TechnicalInstructionType } from "../VoiceData/Instructions/TechnicalInstruction";
 import { Pitch } from "../../Common/DataObjects/Pitch";
 import { LinkedVoice } from "../VoiceData/LinkedVoice";
@@ -107,6 +108,9 @@ export abstract class MusicSheetCalculator {
     private multiRestsDrawRange: [number, number] = [0, 0];
     /** Whether a multiple rest measure was divided where the draw range of multiRestsDrawRange begins or ends. */
     private multiRestDividedAtDrawRange: boolean = false;
+    /** EngravingRules.RenderMeasureRepeats when the multiple rest measures were made, if a measure it keeps out of them could be
+     *  part of one (measure repeats stored as rests), otherwise undefined. */
+    private multiRestsRenderMeasureRepeats: boolean;
 
     private abstractNotImplementedErrorMessage: string = "abstract, not implemented";
 
@@ -209,6 +213,7 @@ export abstract class MusicSheetCalculator {
         this.multiRestsDrawRange = [Math.min(this.rules.MinMeasureToDrawIndex, lastSheetMeasureIndex),
             Math.min(this.rules.MaxMeasureToDrawIndex, lastSheetMeasureIndex)];
         this.multiRestDividedAtDrawRange = false;
+        this.multiRestsRenderMeasureRepeats = undefined;
         /** The measures before which a multiple rest measure ends because of the draw range. */
         const drawRangeBoundaries: number[] = [this.multiRestsDrawRange[0], this.multiRestsDrawRange[1] + 1];
 
@@ -259,11 +264,20 @@ export abstract class MusicSheetCalculator {
             //track number of multirests
             let beginMultiRestMeasure: SourceMeasure = undefined;
             let multiRestCount: number = 0;
+            // The bars of a measure repeat are played, also when the file stores them as rests.
+            const measureRepeatMeasures: Set<SourceMeasure> = this.findMeasureRepeatMeasures();
+            if (Array.from(measureRepeatMeasures).some((measure: SourceMeasure): boolean => measure.canBeReducedToMultiRest())) {
+                this.multiRestsRenderMeasureRepeats = this.rules.RenderMeasureRepeats;
+            }
+            if (!this.rules.RenderMeasureRepeats) {
+                measureRepeatMeasures.clear(); // no signs are drawn: the bars are what the file stores them as
+            }
             //go through all source measures again. Need to calc auto-multi-rests
             for (let idx: number = 0, len: number = musicSheet.SourceMeasures.length; idx < len; ++idx) {
                 const sourceMeasure: SourceMeasure = musicSheet.SourceMeasures[idx];
                 // console.log(sourceMeasure.MeasureNumber + " can be reduced: " + sourceMeasure.canBeReducedToMultiRest());
-                const canBeReduced: boolean = !sourceMeasure.isReducedToMultiRest && sourceMeasure.canBeReducedToMultiRest();
+                const canBeReduced: boolean = !sourceMeasure.isReducedToMultiRest && !measureRepeatMeasures.has(sourceMeasure) &&
+                    sourceMeasure.canBeReducedToMultiRest();
                 const drawRangeBoundary: boolean = drawRangeBoundaries.includes(idx);
                 if (multiRestCount > 0 && canBeReduced && drawRangeBoundary) {
                     // (also when the sequence ends here for another reason: then multiRestsFitDrawRange() makes them again needlessly)
@@ -330,6 +344,43 @@ export abstract class MusicSheetCalculator {
         this.setIndicesToVerticalGraphicalContainers();
     }
 
+    /**
+     * The measures of the measure repeats declared in shown staves, and of the patterns they repeat: a sign is only drawn if each
+     * measure of its pattern has its own graphical measure. Repeats whose signs can't be drawn are included (e.g. a unit split by
+     * a system break or the draw range stays written out). A declaration lasts until the staff's next one, and only a single
+     * "start" declaration begins a repeat, like in VexFlowMusicSheetCalculator.findMeasureRepeatUnits().
+     */
+    private findMeasureRepeatMeasures(): Set<SourceMeasure> {
+        const musicSheet: MusicSheet = this.graphicalMusicSheet.ParentMusicSheet;
+        const sourceMeasures: SourceMeasure[] = musicSheet.SourceMeasures;
+        const found: Set<SourceMeasure> = new Set<SourceMeasure>();
+        const repeatingStaves: Set<number> = new Set<number>();
+        sourceMeasures.forEach((sourceMeasure: SourceMeasure, index: number): void => {
+            sourceMeasure.MeasureRepeatInstructions.forEach((declarations: MeasureRepeatInstruction[], staffIndex: number): void => {
+                if (declarations.length === 1 && declarations[0].type === MeasureRepeatType.Start &&
+                    musicSheet.getStaffFromIndex(staffIndex).isVisible()) {
+                    repeatingStaves.add(staffIndex);
+                    // the pattern: as many measures before the repeat as one unit of it has. No sign refers to them if there are
+                    //   fewer, or if the staff's next declaration or the end of the piece cuts the first unit short.
+                    const length: number = declarations[0].measures;
+                    const patternStart: number = index - length;
+                    if (patternStart >= 0 && index + length <= sourceMeasures.length && !sourceMeasures.slice(index + 1, index + length)
+                        .some((measure: SourceMeasure): boolean => measure.MeasureRepeatInstructions.has(staffIndex))) {
+                        for (const patternMeasure of sourceMeasures.slice(patternStart, index)) {
+                            found.add(patternMeasure);
+                        }
+                    }
+                } else {
+                    repeatingStaves.delete(staffIndex);
+                }
+            });
+            if (repeatingStaves.size > 0) {
+                found.add(sourceMeasure);
+            }
+        });
+        return found;
+    }
+
     /** Whether the measure ends with a clef change (for the next measure, see InstrumentReader) in a staff that is shown. */
     private endsWithClefChangeInVisibleStaff(sourceMeasure: SourceMeasure): boolean {
         const musicSheet: MusicSheet = this.graphicalMusicSheet.ParentMusicSheet;
@@ -384,12 +435,18 @@ export abstract class MusicSheetCalculator {
      * EngravingRules.MinMeasureToDrawIndex and MaxMeasureToDrawIndex): they begin and end with the measures to draw they were made for
      * (see prepareGraphicalMusicSheet()), so they have to be made again (osmd.render() creates the graphic again) for a draw range
      * that begins or ends inside one, or after one was divided for the previous draw range.
+     * They are also made again after a change of EngravingRules.RenderMeasureRepeats, if a measure it keeps out of them could be
+     * part of one.
      */
     public multiRestsFitDrawRange(firstIndex: number, lastIndex: number): boolean {
         const sourceMeasures: SourceMeasure[] = this.graphicalMusicSheet.ParentMusicSheet.SourceMeasures;
         const lastSheetMeasureIndex: number = sourceMeasures.length - 1;
         const first: number = Math.min(firstIndex, lastSheetMeasureIndex);
         const last: number = Math.min(lastIndex, lastSheetMeasureIndex);
+        if (this.multiRestsRenderMeasureRepeats !== undefined &&
+            this.multiRestsRenderMeasureRepeats !== this.rules.RenderMeasureRepeats) {
+            return false;
+        }
         if (first === this.multiRestsDrawRange[0] && last === this.multiRestsDrawRange[1]) {
             return true;
         }
