@@ -544,7 +544,7 @@ export class StaveNote extends StemmableNote {
       stroke_px: noteStruct.stroke_px || StaveNote.DEFAULT_LEDGER_LINE_OFFSET,
     });
 
-    this.calculateKeyProps();
+    this.calculateKeyProps(noteStruct.head_options);
     this.buildStem();
 
     // Set the stem direction
@@ -644,6 +644,7 @@ export class StaveNote extends StemmableNote {
         displaced,
         stem_direction: stemDirection,
         custom_glyph_code: noteProps.code,
+        ...noteProps.headOptions,
         glyph_font_scale: this.render_options.glyph_font_scale,
         x_shift: noteProps.shift_right,
         stem_up_x_offset: noteProps.stem_up_x_offset,
@@ -676,7 +677,7 @@ export class StaveNote extends StemmableNote {
   }
 
   // Calculates and stores the properties for each key in the note
-  calculateKeyProps() {
+  calculateKeyProps(headOptions) {
     let lastLine = null;
     for (let i = 0; i < this.keys.length; ++i) {
       const key = this.keys[i];
@@ -720,6 +721,8 @@ export class StaveNote extends StemmableNote {
       }
 
       lastLine = line;
+      // Keep per-head options attached to their keys through sorting and stem changes.
+      if (headOptions) props.headOptions = headOptions[i];
       this.keyProps.push(props);
     }
 
