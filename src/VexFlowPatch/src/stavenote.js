@@ -866,6 +866,9 @@ export class StaveNote extends StemmableNote {
     if (this.stem) {
       const { y_top, y_bottom } = this.getNoteHeadBounds();
       this.stem.setYBounds(y_top, y_bottom);
+      // The widest point of a tilted black head is above (up stems) or below (down stems) its center.
+      this.stem.headInset = !this.getTopGlyph() && this.glyph.code_head === 'vb'
+        ? 1.5 * this.render_options.glyph_font_scale / Flow.DEFAULT_NOTATION_FONT_SCALE : 0;
     }
 
     return this;
@@ -1307,7 +1310,8 @@ export class StaveNote extends StemmableNote {
     if (glyph.flag && shouldRenderFlag) {
       const { y_top, y_bottom } = this.getNoteHeadBounds();
       const noteStemHeight = stem.getHeight();
-      const flagX = this.getStemX();
+      // Align the straight edge of the eighth flag with the actual left edge of the stem.
+      const flagX = this.getStemX() - (this.duration === '8' ? Stem.WIDTH / 2 + this.flag.bbox.getX() : 0);
       // FIXME: What's with the magic +/- 2
       const flagY = this.getStemDirection() === Stem.DOWN
         // Down stems have flags on the left
@@ -1349,7 +1353,9 @@ export class StaveNote extends StemmableNote {
 
     if (this.stem) {
       this.context.openGroup('stem', null, { pointerBBox: true, mergeIntoChild: true }); // VexFlowPatch: mergeIntoChild
-      this.stem.setContext(this.context).draw();
+      // End the stroke inside the widening part of the flag, without changing layout or beam geometry.
+      const tipInset = this.duration === '8' && this.hasFlag() ? Stem.WIDTH : 0;
+      this.stem.setContext(this.context).draw(tipInset);
       this.context.closeGroup();
     }
   }
