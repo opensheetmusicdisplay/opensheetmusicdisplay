@@ -261,6 +261,7 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
      * with well-formed words — including voices carrying genuinely different lyrics —
      * are left untouched. Each staff has its own lyrics lines, so words are never linked
      * across staves, e.g. a tenor's words in the lower staff of a two-staff choir part.
+     * Nor are those above the staff linked with those below it, which also have lines of their own.
      */
     private relinkLyricWordsAcrossVoices(musicSheet: MusicSheet): void {
         interface ITimedLyricsEntry { timestamp: number, voiceId: number, entry: LyricsEntry }
@@ -279,10 +280,11 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
                                 verses = new Map();
                                 groups.set(staff, verses);
                             }
-                            let list: ITimedLyricsEntry[] = verses.get(verseNumber);
+                            const line: string = `${lyricsEntry.placement} ${verseNumber}`;
+                            let list: ITimedLyricsEntry[] = verses.get(line);
                             if (!list) {
                                 list = [];
-                                verses.set(verseNumber, list);
+                                verses.set(line, list);
                             }
                             list.push({
                                 timestamp: staffEntry.AbsoluteTimestamp.RealValue,
@@ -305,6 +307,7 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
                 let previousTimestamp: number = Number.NEGATIVE_INFINITY;
                 for (const timed of list) {
                     const entry: LyricsEntry = timed.entry;
+                    this.removeFromLyricWord(entry);
                     if (timed.timestamp === previousTimestamp) {
                         // simultaneous duplicate (same syllable carried by both voices):
                         // keep it rendered, but out of any word chain
@@ -343,9 +346,19 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
         });
     }
 
+    /** Takes the syllable out of its word, which can keep syllables on the other side of the staff that aren't re-linked. */
+    private removeFromLyricWord(entry: LyricsEntry): void {
+        const syllables: LyricsEntry[] = entry.Word?.Syllables ?? [];
+        const index: number = syllables.indexOf(entry);
+        if (index >= 0) {
+            syllables.splice(index, 1);
+            syllables.forEach((syllable: LyricsEntry, i: number) => syllable.SyllableIndex = i);
+        }
+    }
+
     /** A verse needs re-linking when a non-single syllable has no word (orphan)
      *  or a word chain does not start with "begin" and finish with "end" (or "single",
-     *  with which LyricsReader also ends a word).
+     *  with which LyricsReader also ends a word), or has syllables above and below the staff.
      *
      *  Only verses whose syllables are in more than one voice qualify:
      *  a verse sung by one voice can't have a word split across voices. */
@@ -373,6 +386,7 @@ export class MusicSheetReader /*implements IMusicSheetReader*/ {
             const syllables: LyricsEntry[] = word.Syllables;
             const lastSyllabic: string = syllables[syllables.length - 1].syllabic;
             if (syllables.length < 2 ||
+                syllables.some((syllable: LyricsEntry): boolean => syllable.placement !== syllables[0].placement) ||
                 syllables[0].syllabic !== "begin" ||
                 lastSyllabic !== "end" && lastSyllabic !== "single") { // LyricsReader also ends a word at a "single" syllable
                 broken = true;

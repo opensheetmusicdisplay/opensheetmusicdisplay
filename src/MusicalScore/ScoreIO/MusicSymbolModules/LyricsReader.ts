@@ -3,6 +3,7 @@ import {VoiceEntry} from "../../VoiceData/VoiceEntry";
 import {IXmlElement} from "../../../Common/FileIO/Xml";
 import {LyricsEntry} from "../../VoiceData/Lyrics/LyricsEntry";
 import {ITextTranslation} from "../../Interfaces/ITextTranslation";
+import {PlacementEnum} from "../../VoiceData/Expressions/AbstractExpression";
 import {LyricLanguage, MusicSheet} from "../../MusicSheet";
 
 export class LyricsReader {
@@ -112,6 +113,9 @@ export class LyricsReader {
                             // add each LyricEntry to currentVoiceEntry
                             if (lyricsEntry) {
                                 lyricsEntry.syllabic = syllabic;
+                                if (lyricNode.attribute("placement")?.value === "above") {
+                                    lyricsEntry.placement = PlacementEnum.Above;
+                                }
                                 lyricsEntry.language = this.readLanguage(lyricNode, currentLyricVerseNumber);
                                 // only add the lyric entry if not another entry has already been given:
                                 if (!currentVoiceEntry.LyricsEntries[currentLyricVerseNumber]) {

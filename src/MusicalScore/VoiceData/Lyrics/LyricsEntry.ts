@@ -1,5 +1,6 @@
 import {LyricWord} from "./LyricsWord";
 import {VoiceEntry} from "../VoiceEntry";
+import { PlacementEnum } from "../Expressions/AbstractExpression";
 import { FontStyles } from "../../../Common/Enums/FontStyles";
 
 export class LyricsEntry {
@@ -18,6 +19,8 @@ export class LyricsEntry {
     private verseNumber: string;
     private syllableIndex: number;
     public extend: boolean;
+    /** Above for a lyric over the staff (placement="above"), e.g. of the upper of two voices that sing different words. */
+    public placement: PlacementEnum = PlacementEnum.Below;
     /** The syllabic value read from the XML (single/begin/middle/end).
      *  Kept to allow re-linking word chains across voices after reading. */
     public syllabic: string = "single";
