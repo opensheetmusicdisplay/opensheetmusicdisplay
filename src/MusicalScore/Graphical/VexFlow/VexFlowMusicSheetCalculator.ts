@@ -105,6 +105,17 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
    *  with the overflow. Indexed first by Staff, then by verse/container index. */
   private previousLyricOverflowsByStaff: Map<Staff, number[]> = new Map<Staff, number[]>();
   private previousChordOverflowsByStaff: Map<Staff, number[]> = new Map<Staff, number[]>();
+  /**
+   * How VexFlow lays out the measure last given to calculateMeasureXLayout() (undefined without notes), for the
+   * calculateMeasureWidthFromStaffEntries() call that follows it.
+   * - width: in a measure this wide, the notes are at the x positions that calculateElongationFactor() reads.
+   *   A different width is shared out by time: a note at time t moves by t / duration of the difference.
+   * - duration (in whole notes): the one VexFlow divides by, that of the first voice, which can differ from the measure's,
+   *   e.g. for a whole rest above another voice in 3/4.
+   * - widthForLabels: the width at which all lyrics and chord symbols of the measure have the room they need.
+   *   calculateElongationFactor() raises it for each label.
+   */
+  private naturalLayout: { duration: number, width: number, widthForLabels: number };
   /** The format of each vertical measure in formatMeasures(), for the next skyline calculation, which formats every measure
    *  again: the repeats of these formats are skipped (see VexFlowMeasure.format()). Used once, by calculateSkyBottomLines(). */
   private formatMeasuresFormats: Map<SourceMeasure, IVerticalMeasureFormat> = undefined;
@@ -480,6 +491,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
    * @returns the minimum required x width of the source measure (=list of staff measures)
    */
   protected calculateMeasureXLayout(measures: GraphicalMeasure[]): number {
+    this.naturalLayout = undefined; // that of the previous source measure
     const visibleMeasures: GraphicalMeasure[] = [];
     for (const measure of measures) {
       if (measure?.isVisible()) { // if we don't check for visibility, invisible parts affect layout (#1444)
@@ -661,7 +673,12 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     const staffEntryFactor: number = 0.3;
 
     if (allVoices.length > 0) {
-      minStaffEntriesWidth = formatter.preCalculateMinTotalWidth(allVoices) / unitInPixels
+      const naturalWidth: number = formatter.preCalculateMinTotalWidth(allVoices) / unitInPixels;
+      const duration: number = allVoices[0].getTicksUsed().value() / VF.RESOLUTION;
+      if (duration > 0) { // 0 e.g. for a measure of only grace notes
+        this.naturalLayout = { duration, widthForLabels: 0, width: naturalWidth + 1 }; // Formatter.formatToStave() leaves 10px free
+      }
+      minStaffEntriesWidth = naturalWidth
       * this.rules.VoiceSpacingMultiplierVexflow
       + this.rules.VoiceSpacingAddendVexflow
       + maxStaffEntries * staffEntryFactor; // TODO use maxStaffEntriesPlusAccidentals here as well, adjust spacing
@@ -808,6 +825,18 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     return minStaffEntriesWidth;
   }
 
+  /**
+   * Raises naturalLayout.widthForLabels to the width at which a label has the room it needs, if that is more.
+   * @param missingRoom needed room minus the room in the natural layout, negative if there is more than needed
+   * @param timeShare the part of the measure's time that the room spans, and so its part of any added width
+   */
+  private addRoomForLabel(missingRoom: number, timeShare: number): void {
+    // without a time share, no width makes room, e.g. between the previous measure's last lyric and one on the first note
+    if (timeShare > 0) {
+      this.naturalLayout.widthForLabels = Math.max(this.naturalLayout.widthForLabels, this.naturalLayout.width + missingRoom / timeShare);
+    }
+  }
+
   private calculateElongationFactor(containers: (GraphicalLyricEntry|GraphicalChordSymbolContainer)[], staffEntry: GraphicalStaffEntry, lastEntryDict: any,
                                     oldMinimumStaffEntriesWidth: number, elongationFactorForMeasureWidth: number,
                                     measureNumber: number, oldMinSpacing: number, nextMeasureOverlap: number): number {
@@ -929,6 +958,21 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         spacingNeededToLastContainer / currentSpacingToLastContainer;
       }
 
+      const labelOffset: number = bBox.RelativePosition.x; // e.g. long lyrics start further left of their note than short ones
+      let timeInMeasure: number = 0;
+      if (this.naturalLayout) {
+        timeInMeasure = staffEntry.relInMeasureTimestamp.RealValue / this.naturalLayout.duration;
+        // from the labels' left and right edges, so for each text alignment
+        this.addRoomForLabel(xPosition + labelWidth - overlapAllowedIntoNextMeasure - this.naturalLayout.width, 1 - timeInMeasure);
+        const lastEntry: any = lastEntryDict[currentContainerIndex];
+        if (lastEntry) {
+          // the previous measure's overflow has no label, and so no offset
+          const lastLabelOffset: number = lastEntry.labelOffset ?? labelOffset;
+          this.addRoomForLabel(lastEntry.xPosition + lastLabelOffset + lastEntry.labelWidth + minSpacing - xPosition - labelOffset,
+            timeInMeasure - lastEntry.timeInMeasure);
+        }
+      }
+
       elongationFactorForMeasureWidthForCurrentContainer = Math.max(
         elongationFactorNeededForMeasureEnd,
         elongationFactorNeededForLastContainer
@@ -948,11 +992,13 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       lastEntryDict[currentContainerIndex] = {
         cumulativeOverlap: overlap,
         extend: container instanceof GraphicalLyricEntry ? container.LyricsEntry.extend : false,
+        labelOffset: labelOffset,
         labelWidth: labelWidth,
         measureNumber: measureNumber,
         needsDashSpaceAtEnd: needsDashSpaceAtEnd,
         sourceNoteDuration: container instanceof GraphicalLyricEntry ? (container.LyricsEntry && container.LyricsEntry.Parent.Notes[0].Length) : false,
         text: container instanceof GraphicalLyricEntry ? container.LyricsEntry.Text : container.GraphicalLabel.Label.text,
+        timeInMeasure: timeInMeasure, // from 0 to 1, see naturalLayout
         xPosition: xPosition,
       };
 
@@ -986,12 +1032,14 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     interface EntryInfo {
       cumulativeOverlap: number;
       extend: boolean;
+      labelOffset?: number;
       labelWidth: number;
       needsDashSpaceAtEnd?: boolean;
       xPosition: number;
       sourceNoteDuration: Fraction;
       text: string;
       measureNumber: number;
+      timeInMeasure: number;
     }
     // holds lyrics entries for verses i
     interface EntryDict {
@@ -1018,6 +1066,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
             measureNumber: measureNumber - 1,
             sourceNoteDuration: new Fraction(1, 4),
             text: "",
+            timeInMeasure: 0,
             xPosition: 0,
           };
         }
@@ -1034,6 +1083,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
             measureNumber: measureNumber - 1,
             sourceNoteDuration: new Fraction(1, 4),
             text: "",
+            timeInMeasure: 0,
             xPosition: 0,
           };
         }
@@ -1118,7 +1168,13 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     // console.log(`elongationFactor for measure ${measuresVertical[0]?.MeasureNumber}: ${elongationFactorForMeasureWidth}`);
     // TODO check when this is > 2.0. See PR #1474
 
-    const newMinimumStaffEntriesWidth: number = oldMinimumStaffEntriesWidth * elongationFactorForMeasureWidth;
+    let newMinimumStaffEntriesWidth: number = oldMinimumStaffEntriesWidth * elongationFactorForMeasureWidth;
+    if (this.naturalLayout) {
+      // The factor is too large where a label has little room, e.g. on a short last note (#2041): it assumes that all distances
+      //   grow with the measure's width, and compares positions in the natural layout with the minimum width.
+      newMinimumStaffEntriesWidth = Math.min(newMinimumStaffEntriesWidth,
+        Math.max(oldMinimumStaffEntriesWidth, this.naturalLayout.widthForLabels));
+    }
 
     // Compute overflow of this measure's last lyric/chord into the next measure, per staff and per verse,
     // so the next measure's calculation can leave clearance for it.
