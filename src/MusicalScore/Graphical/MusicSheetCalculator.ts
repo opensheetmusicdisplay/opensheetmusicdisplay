@@ -964,7 +964,8 @@ export abstract class MusicSheetCalculator {
     }
 
     /**
-     * Calculate all the Mood and Unknown Expressions for a single [[MultiExpression]]: its words, drawn together in one label.
+     * Calculate all the Mood and Unknown Expressions for a single [[MultiExpression]]: its words, drawn together in one label
+     * above and one below the staff.
      * A verbal crescendo or diminuendo at the same position (e.g. "cresc.") is not part of the label: it's drawn as a dynamic
      * of its own (see calculateDynamicExpressions()).
      * @param multiExpression
@@ -972,15 +973,31 @@ export abstract class MusicSheetCalculator {
      * @param staffIndex
      */
     protected calculateMoodAndUnknownExpression(multiExpression: MultiExpression, measureIndex: number, staffIndex: number): void {
+        const wordsByPlacement: Map<PlacementEnum, MultiExpressionEntry[]> = new Map<PlacementEnum, MultiExpressionEntry[]>();
+        for (const entry of multiExpression.EntriesList) {
+            if (entry.expression instanceof MoodExpression || entry.expression instanceof UnknownExpression) {
+                const placement: PlacementEnum = entry.expression.Placement;
+                if (!wordsByPlacement.has(placement)) {
+                    wordsByPlacement.set(placement, []);
+                }
+                wordsByPlacement.get(placement).push(entry);
+            }
+        }
+        for (const wordsEntries of wordsByPlacement.values()) {
+            this.calculateWordsLabel(multiExpression, wordsEntries, measureIndex, staffIndex);
+        }
+    }
+
+    /** Calculates the label of the words of a [[MultiExpression]] that have the same placement. */
+    private calculateWordsLabel(multiExpression: MultiExpression, wordsEntries: MultiExpressionEntry[],
+                                measureIndex: number, staffIndex: number): void {
         // calculate absolute Timestamp
         const absoluteTimestamp: Fraction = multiExpression.AbsoluteTimestamp;
         const measures: GraphicalMeasure[] = this.graphicalMusicSheet.MeasureList[measureIndex];
         let relative: PointF2D = new PointF2D();
 
-        const defaultYXml: number = multiExpression.UnknownList[0]?.defaultYXml;
-        const wordsEntries: MultiExpressionEntry[] = multiExpression.EntriesList.filter((entry: MultiExpressionEntry): boolean =>
-            entry.expression instanceof MoodExpression || entry.expression instanceof UnknownExpression);
-        if (wordsEntries.length > 0) {
+        const defaultYXml: number = (wordsEntries.find((entry: MultiExpressionEntry): boolean =>
+            entry.expression instanceof UnknownExpression)?.expression as UnknownExpression)?.defaultYXml;
         let combinedExprString: string  = "";
         for (const entry of wordsEntries) {
             if (entry.prefix !== "") {
@@ -1048,7 +1065,6 @@ export abstract class MusicSheetCalculator {
         //                         but MultiExpression is not an AbstractExpression.
         if (besideDynamic) {
             unknownExpression.updateSkyBottomLine(); // calculateLabel() updates the line for the labels it places
-        }
         }
     }
 
@@ -2587,9 +2603,10 @@ export abstract class MusicSheetCalculator {
     /** Returns the dashed line after the text of a graphical expression (see Dashes), undefined if it has none. */
     private getDashesOfGraphicalExpression(graphicalExpression: AbstractGraphicalExpression): Dashes {
         if (graphicalExpression instanceof GraphicalUnknownExpression) {
-            // its label combines the words of a MultiExpression (see calculateMoodAndUnknownExpression())
+            // its label combines the words of a MultiExpression with its placement (see calculateMoodAndUnknownExpression())
             for (const entry of graphicalExpression.sourceMultiExpression?.EntriesList ?? []) {
-                if ((entry.expression instanceof MoodExpression || entry.expression instanceof UnknownExpression) && entry.expression.Dashes) {
+                if ((entry.expression instanceof MoodExpression || entry.expression instanceof UnknownExpression) &&
+                    entry.expression.Placement === graphicalExpression.Placement && entry.expression.Dashes) {
                     return entry.expression.Dashes;
                 }
             }
