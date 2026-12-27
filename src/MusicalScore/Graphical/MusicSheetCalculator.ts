@@ -1025,7 +1025,7 @@ export abstract class MusicSheetCalculator {
         }
 
         const fontHeight: number = this.rules.UnknownTextHeight;
-        // Placement, font, color and language of the first words: the first entry (getPlacementOfFirstEntry() etc.) can be a
+        // Placement, font, color, language and alignment of the first words: the first entry (getPlacementOfFirstEntry() etc.) can be a
         //   "cresc." with a placement and font of its own.
         const firstWords: AbstractExpression = wordsEntries[0].expression;
         const placement: PlacementEnum = firstWords.Placement;
@@ -1041,7 +1041,7 @@ export abstract class MusicSheetCalculator {
                                                                 fontStyle,
                                                                 placement,
                                                                 fontHeight,
-                                                                undefined,
+                                                                firstWords.LeftAligned ? TextAlignmentEnum.LeftBottom : undefined,
                                                                 undefined,
                                                                 dashes ? this.getDashesEndXInStaffLine(dashes, staffLine) : undefined);
         graphLabel.SVGClass = "osmd-words";

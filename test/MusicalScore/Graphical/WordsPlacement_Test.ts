@@ -8,7 +8,8 @@ import { StaffLine } from "../../../src/MusicalScore/Graphical/StaffLine";
 import { TestUtils } from "../../Util/TestUtils";
 
 /**
- * Where words are drawn: words above and below the staff at one time as two labels.
+ * Where words are drawn: starting at their note for justify="left" or halign="left", and words above and below the
+ * staff at one time as two labels.
  */
 describe("Words placement", () => {
     let container: HTMLElement;
@@ -74,6 +75,32 @@ describe("Words placement", () => {
         }
         return box.RelativePosition.y + box.BorderTop >= 3.99 ? "below" : "inside";
     }
+
+    it("starts words at their note for justify or halign \"left\", and centers them on it otherwise", async () => {
+        await render([
+            direction("above", words("centered words")),
+            direction("above", words("justified words", " justify=\"left\"")),
+            direction("above", words("aligned words", " halign=\"left\"")),
+            direction("above", words("halign wins", " justify=\"left\" halign=\"center\"")),
+            direction("above", words("dolce", " justify=\"left\""))
+        ]);
+        /** how far left of the words' position their text starts, as a fraction of its width */
+        const leftOfPosition: (text: string) => number = (text: string): number => {
+            const box: BoundingBox = label(text).Label.PositionAndShape;
+            return -box.BorderLeft / (box.BorderRight - box.BorderLeft);
+        };
+        expect(leftOfPosition("centered words")).to.be.closeTo(0.5, 0.001);
+        expect(leftOfPosition("halign wins")).to.be.closeTo(0.5, 0.001);
+        for (const text of ["justified words", "aligned words", "dolce"]) {
+            expect(leftOfPosition(text), text).to.be.closeTo(0, 0.001);
+        }
+        // the position itself is the note's: the center of the centered words, the left edge of the left-aligned ones
+        const fromNote: (text: string, measure: number) => number = (text: string, measure: number): number =>
+            label(text).Label.PositionAndShape.RelativePosition.x - staffLine().Measures[measure].PositionAndShape.RelativePosition.x -
+            staffLine().Measures[measure].staffEntries[1].PositionAndShape.RelativePosition.x;
+        expect(fromNote("justified words", 1)).to.be.closeTo(fromNote("halign wins", 3), 0.01);
+        expect(fromNote("aligned words", 2)).to.be.closeTo(fromNote("halign wins", 3), 0.01);
+    });
 
     it("draws words above and below the staff at one time as two labels, words of one side as one", async () => {
         await render([

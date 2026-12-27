@@ -895,8 +895,12 @@ export class ExpressionReader {
                 return;
             }
             this.fillMultiOrTempoExpression(text, currentMeasure, inSourceMeasureCurrentFraction, fontStyle, fontColor, defaultYXml, language,
-                                            ExpressionReader.readYPositionXml(wordsNode));
+                                            ExpressionReader.readYPositionXml(wordsNode), ExpressionReader.isLeftAligned(wordsNode));
         }
+    }
+    /** Whether the words start at their position: by halign, which defaults to justify. */
+    private static isLeftAligned(wordsNode: IXmlElement): boolean {
+        return (wordsNode.attribute("halign") ?? wordsNode.attribute("justify"))?.value === "left";
     }
     private readNumber(node: IXmlElement): number {
         let numberXml: number = 1; // default value
@@ -1049,7 +1053,7 @@ export class ExpressionReader {
     }
     private fillMultiOrTempoExpression(inputString: string, currentMeasure: SourceMeasure, inSourceMeasureCurrentFraction: Fraction,
         fontStyle: FontStyles, fontColor: string, defaultYXml: number = undefined, language: string = undefined,
-        yPositionXml: number = undefined): void {
+        yPositionXml: number = undefined, leftAligned: boolean = false): void {
         if (!inputString) {
             return;
         }
@@ -1059,7 +1063,7 @@ export class ExpressionReader {
 
         //for (const splitStr of splitStrings) {
         this.createExpressionFromString("", tmpInputString, currentMeasure, inSourceMeasureCurrentFraction, inputString, fontStyle, fontColor,
-                                        defaultYXml, language, yPositionXml);
+                                        defaultYXml, language, yPositionXml, leftAligned);
         //}
     }
     /*
@@ -1096,7 +1100,8 @@ export class ExpressionReader {
                                        fontColor: string,
                                        defaultYXml: number = undefined,
                                        language: string = undefined,
-                                       yPositionXml: number = undefined): boolean {
+                                       yPositionXml: number = undefined,
+                                       leftAligned: boolean = false): boolean {
         const isInstantaneousTempo: boolean = InstantaneousTempoExpression.isInputStringInstantaneousTempo(stringTrimmed);
         const isContinuousTempo: boolean = ContinuousTempoExpression.isInputStringContinuousTempo(stringTrimmed);
         if (isInstantaneousTempo || isContinuousTempo) {
@@ -1188,6 +1193,7 @@ export class ExpressionReader {
             moodExpression.ColorXML = fontColor;
             moodExpression.language = language;
             moodExpression.YPositionXml = yPositionXml;
+            moodExpression.LeftAligned = leftAligned;
             multiExpression.addExpression(moodExpression, prefix);
             this.lastWordsExpression = moodExpression;
             return true;
@@ -1226,6 +1232,7 @@ export class ExpressionReader {
         unknownExpression.language = language;
         unknownExpression.defaultYXml = defaultYXml;
         unknownExpression.YPositionXml = yPositionXml;
+        unknownExpression.LeftAligned = leftAligned;
         unknownExpression.parentMeasure = currentMeasure;
         unknownMultiExpression.addExpression(unknownExpression, prefix);
         this.lastWordsExpression = unknownExpression;
