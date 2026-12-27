@@ -130,6 +130,8 @@ allow notehead y_shift without shifting stem (stem_up_y_shift)
 don't stagger the head of a hidden unison note (note.hiddenUnisonBaseHead, set by OSMD) beside the visible head it shares (mergeableUnison)
 getModifierStartXY(): add the note's x_shift for the positions ABOVE and BELOW too (articulations, ornaments), like for RIGHT,
   so that the marks of a note moved aside from another voice's note (or of a whole-measure rest) are drawn at the note
+align each flag's left edge with the stem, tuck its tip into the flag according to stem width and start the stem
+  at the widest point of standard tilted black and half-note heads, without changing layout or beam ends (#1593)
 
 staverepetition.js (fixed vexflow 4):
 add TO_CODA enum to type() and draw()
@@ -166,6 +168,7 @@ draw(): draw the hooks, the number and the line in a group, class vf-volta (cust
 
 stem.js (fixed vexflow 4 (or earlier)):
 able to give an id+class to the stem node in SVG
+draw(): inset the stem ends and keep the inner part of a wide stem clear of a half note's opening (#1593, custom addition)
 
 stemmablenote.js (custom addition, see stavenote.js):
 Add manual flag rendering variable so we can choose not to render flags if notes are sharing a stem.

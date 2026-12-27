@@ -866,9 +866,11 @@ export class StaveNote extends StemmableNote {
     if (this.stem) {
       const { y_top, y_bottom } = this.getNoteHeadBounds();
       this.stem.setYBounds(y_top, y_bottom);
-      // The widest point of a tilted black head is above (up stems) or below (down stems) its center.
-      this.stem.headInset = !this.getTopGlyph() && this.glyph.code_head === 'vb'
-        ? 1.5 * this.render_options.glyph_font_scale / Flow.DEFAULT_NOTATION_FONT_SCALE : 0;
+      // VexFlowPatch: the black and half-note glyphs share the same tilted outer contour.
+      const head = !this.getTopGlyph() && this.glyph.code_head;
+      const scale = this.render_options.glyph_font_scale / Flow.DEFAULT_NOTATION_FONT_SCALE;
+      this.stem.headInset = head === 'vb' || head === 'v81' ? 1.5 * scale : 0;
+      this.stem.hollowHeadScale = head === 'v81' ? scale : 0;
     }
 
     return this;
@@ -1310,8 +1312,8 @@ export class StaveNote extends StemmableNote {
     if (glyph.flag && shouldRenderFlag) {
       const { y_top, y_bottom } = this.getNoteHeadBounds();
       const noteStemHeight = stem.getHeight();
-      // Align the straight edge of the eighth flag with the actual left edge of the stem.
-      const flagX = this.getStemX() - (this.duration === '8' ? Stem.WIDTH / 2 + this.flag.bbox.getX() : 0);
+      // VexFlowPatch: all flags have a straight left edge, at a different offset for each glyph.
+      const flagX = this.getStemX() - Stem.WIDTH / 2 - this.flag.bbox.getX();
       // FIXME: What's with the magic +/- 2
       const flagY = this.getStemDirection() === Stem.DOWN
         // Down stems have flags on the left
@@ -1353,8 +1355,9 @@ export class StaveNote extends StemmableNote {
 
     if (this.stem) {
       this.context.openGroup('stem', null, { pointerBBox: true, mergeIntoChild: true }); // VexFlowPatch: mergeIntoChild
-      // End the stroke inside the widening part of the flag, without changing layout or beam geometry.
-      const tipInset = this.duration === '8' && this.hasFlag() ? Stem.WIDTH : 0;
+      // VexFlowPatch: near the narrowest flag's tip the outline widens about 1 px per 2 px of height.
+      // Past the default 1.5 px stem width, move the tip twice as far for each extra pixel of width.
+      const tipInset = this.hasFlag() ? Stem.WIDTH + Math.max(0, Stem.WIDTH - 1.5) : 0;
       this.stem.setContext(this.context).draw(tipInset);
       this.context.closeGroup();
     }
