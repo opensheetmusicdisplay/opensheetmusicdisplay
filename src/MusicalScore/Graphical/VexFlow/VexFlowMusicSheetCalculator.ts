@@ -1399,6 +1399,46 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     (endNote.parentVoiceEntry.parentStaffEntry.parentMeasure as VexFlowMeasure).vfTies.push(vfTie);
   }
 
+  /**
+   * Lays out the let ring tie of a note: a short tie from the note to the right, without an end note.
+   * @param note The note the tie starts at.
+   * @param direction The direction of the tie, PlacementEnum.NotYetDefined to let Vexflow choose.
+   * @param isTab Whether the note is in a TAB staff.
+   */
+  protected layoutLetRingTie(note: GraphicalNote, direction: PlacementEnum, isTab: boolean): void {
+    const vfNote: VF.StemmableNote = (note as VexFlowGraphicalNote).vfnote?.[0];
+    if (!vfNote) {
+      return;
+    }
+    const notes: any = {
+      first_indices: [(note as VexFlowGraphicalNote).vfnote[1]],
+      first_note: vfNote
+    };
+    const vfTie: VF.StaveTie = isTab ? new VF.TabTie(notes) : new VF.StaveTie(notes);
+    this.setVexFlowTieDirection(vfTie, direction);
+    const staffEntry: GraphicalStaffEntry = note.parentVoiceEntry.parentStaffEntry;
+    const measure: VexFlowMeasure = staffEntry.parentMeasure as VexFlowMeasure;
+    const renderOptions: any = (vfTie as any).render_options;
+    renderOptions.max_length = this.rules.TieLetRingLength * unitInPixels;
+    const isGraceNote: boolean = note.sourceNote.IsGraceNote;
+    if (isGraceNote) {
+      renderOptions.max_length /= 2; // as small as the grace note
+    }
+    // The tie ends before these: the notes after it, also those after it at the same timestamp: after a grace note,
+    //   or grace notes after the main note.
+    const entryNotes: GraphicalNote[] = staffEntry.graphicalVoiceEntries.flatMap(voiceEntry => voiceEntry.notes);
+    const notesAtSameTimeAfter: GraphicalNote[] = isGraceNote ?
+      entryNotes.slice(entryNotes.indexOf(note) + 1).filter(other => other.parentVoiceEntry !== note.parentVoiceEntry) :
+      entryNotes.filter(other => other.parentVoiceEntry.parentVoiceEntry.GraceAfterMainNote);
+    const laterNotes: GraphicalNote[] = measure.staffEntries.slice(measure.staffEntries.indexOf(staffEntry) + 1)
+      .flatMap(nextStaffEntry => nextStaffEntry.graphicalVoiceEntries.flatMap(voiceEntry => voiceEntry.notes));
+    renderOptions.next_notes = notesAtSameTimeAfter.concat(laterNotes)
+      .filter(other => other.sourceNote.isVisible())
+      .map(other => (other as VexFlowGraphicalNote).vfnote?.[0])
+      .filter(vfNextNote => vfNextNote !== undefined);
+    measure.vfTies.push(vfTie);
+  }
+
   protected calculateDynamicExpressionsForMultiExpression(multiExpression: MultiExpression, measureIndex: number, staffIndex: number): void {
     if (measureIndex < this.rules.MinMeasureToDrawIndex || measureIndex > this.rules.MaxMeasureToDrawIndex) {
       return;

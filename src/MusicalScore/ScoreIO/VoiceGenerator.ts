@@ -1225,6 +1225,12 @@ export class VoiceGenerator {
 
   private addTie(tieNodeList: IXmlElement[], measureStartAbsoluteTimestamp: Fraction, maxTieNoteFraction: Fraction, tieType: TieTypes): void {
     if (tieNodeList) {
+      // a let ring tie has no end note, and the note can have a tie from before, too (#712)
+      const letRingNode: IXmlElement = tieNodeList.find(node => node.attribute("type")?.value === "let-ring");
+      if (letRingNode) {
+        this.currentNote.LetRingTieDirection = this.getTieDirection(letRingNode);
+        tieNodeList = tieNodeList.filter(node => node !== letRingNode);
+      }
       if (tieNodeList.length === 1) {
         const tieNode: IXmlElement = tieNodeList[0];
         if (tieNode !== undefined && tieNode.attributes()) {

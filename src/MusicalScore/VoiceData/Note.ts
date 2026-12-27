@@ -231,6 +231,11 @@ export class Note {
      *  The tie is drawn into the note from the left, like the part of a tie continued in the next system.
      */
     public TieStopWithoutStartDirection: PlacementEnum;
+    /** If the note has a let ring (laissez vibrer) tie, `<tied type="let-ring">` (#712): the direction of that tie,
+     *  given in the MusicXML (PlacementEnum.NotYetDefined if none). Undefined if there is no such tie.
+     *  It has no end note: it is drawn as a short tie to the right of the note.
+     */
+    public LetRingTieDirection: PlacementEnum;
     public get NoteSlurs(): Slur[] {
         return this.slurs;
     }
