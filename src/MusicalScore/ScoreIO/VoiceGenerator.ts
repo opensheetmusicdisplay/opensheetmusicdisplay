@@ -556,6 +556,7 @@ export class VoiceGenerator {
       }
     }
 
+    const noteheadParentheses: boolean = node.element("notehead")?.attribute("parentheses")?.value === "yes";
     if (stringNumber < 0 || fretNumber < 0) {
       // create normal Note
       note = new Note(this.currentVoiceEntry, this.currentStaffEntry, noteLength, pitch, this.currentMeasure);
@@ -564,7 +565,7 @@ export class VoiceGenerator {
       note = new TabNote(this.currentVoiceEntry, this.currentStaffEntry, noteLength, pitch, this.currentMeasure,
                          stringNumber, fretNumber, bends);
       (note as TabNote).FretVisible = notationNode?.attribute("print-object")?.value !== "no";
-      (note as TabNote).FretParentheses = node.element("notehead")?.attribute("parentheses")?.value === "yes";
+      (note as TabNote).FretParentheses = noteheadParentheses;
     }
 
     this.addNoteInfo(note, noteTypeXml, printObject, isCueNote, normalNotes,
@@ -578,6 +579,7 @@ export class VoiceGenerator {
       this.handleTremoloBetweenNotes(tremoloInfo, note);
     }
     note.PlaybackInstrumentId = playbackInstrumentId;
+    note.NoteheadParentheses = noteheadParentheses;
     note.AccidentalParenthesesXml = accidentalParentheses;
     note.AccidentalBracketXml = accidentalBracket;
     if ((noteheadShapeXml !== undefined && noteheadShapeXml !== "normal") || noteheadFilledXml !== undefined) {

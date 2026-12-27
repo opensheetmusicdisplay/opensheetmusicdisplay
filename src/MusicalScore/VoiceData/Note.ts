@@ -101,6 +101,9 @@ export class Note {
      * because Note.Notehead is undefined for normal Noteheads to save space and time.
      */
     private noteheadColorXml: string;
+    /** Whether the notehead is in parentheses (<notehead parentheses="yes">), e.g. a ghost note.
+     *  Tab fret numbers have their own TabNote.FretParentheses. */
+    public NoteheadParentheses: boolean = false;
     /** Whether the accidental given in XML is in parentheses (<accidental parentheses="yes">),
      * usually a cautionary (courtesy) accidental. Drawn in parentheses, see VexFlowConverter.StaveNote().
      */
