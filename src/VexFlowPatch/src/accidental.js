@@ -475,15 +475,15 @@ export class Accidental extends Modifier {
   }
 
   // Attach this accidental to `note`, which must be a `StaveNote`.
-  setNote(note) {
+  setNote(note, cueHead = false) {
     if (!note) {
       throw new Vex.RERR('ArgumentError', `Bad note value: ${note}`);
     }
 
     this.note = note;
 
-    // Accidentals attached to grace notes are rendered smaller.
-    if (this.note.getCategory() === 'gracenotes') {
+    // VexFlowPatch: also size the accidental of a cue head in a mixed chord.
+    if (this.note.getCategory() === 'gracenotes' || cueHead) {
       this.render_options.font_scale = 25;
       this.reset();
     }

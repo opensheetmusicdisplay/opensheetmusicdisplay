@@ -18,6 +18,9 @@ and a file patched later would otherwise stay patched in node_modules when build
 When patching one of them, its diff then only shows the patch (the "// VexFlowPatch:" lines).
 Left out: the fonts that vexflow 1.2.93 doesn't import (fonts/gonville*.js, custom_glyphs.js, microtonal.js).
 
+accidental.js (custom addition):
+size a cue head's accidental like a grace note's, even in a chord with regular heads
+
 articulation.js (custom addition):
 respect modifier.y_shift (y_shift affects y position of rendering)
 breath mark support
@@ -39,6 +42,9 @@ open group to get SVG group+class for clef
 font/vexflow_font.js (merged vexflow 4):
 add glyphs for whole and half rests with ledger lines (#1142)
   note that custom_glyphs.js is not used in the build, so it's unnecessary to modify it.
+
+dot.js (custom addition):
+use grace-note sizing for the dot of a cue head in a mixed chord
 
 formatter.js:
 comment out unnecessary error thrown, which prevents the fix to
@@ -66,6 +72,9 @@ Fix end_x ("right") position not adding padding / subtracting length for wide en
 
 notehead.js (custom addition):
 add stem_up_y_shift and stem_down_y_shift to shift notehead (independent of stem length)
+scale cue heads towards the stem, including custom glyph offsets and hand-drawn slashes
+draw a diagonal stroke over a slashed head. A slash head instead uses a parallelogram: filled slashes are
+  one and a half staff spaces high (all staves, not just percussion), open slashes two, before cue scaling
 
 ornament.js (custom addition):
 respect Modifier.Position.BELOW in draw() (placement="below" in MusicXML)
@@ -118,6 +127,7 @@ add DOUBLE_HEAVY_RIGHT (9): the two heavy lines of a heavy-heavy barline joining
   Barline.type.DOUBLE_HEAVY end barlines (see stavebarline.js, VexFlowConverter.line())
 
 stavenote.js (custom addition):
+keep cue size and slashed shape with each key through sorting and stem changes, and pass cue size to modifiers
 Fix stem/flag formatting. Instead of shifting notes by default, update the stem/flag rendering to render different voices aligned.
   Only offset if a note is the same voice, same note.
   (not yet in vexflow 4, PR 1263 open)

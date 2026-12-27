@@ -16,17 +16,17 @@ describe("Drum noteheads", (): void => {
         div.remove();
     });
 
-    async function render(notes: string): Promise<void> {
+    async function render(notes: string, clef: string = "percussion"): Promise<void> {
         await osmd.load(`<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0">
             <part-list><score-part id="P1"><part-name>Test</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>2</divisions>
-            <time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>percussion</sign><line>2</line></clef></attributes>
+            <time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>${clef}</sign><line>2</line></clef></attributes>
             ${notes}</measure></part></score-partwise>`);
         osmd.render();
     }
 
-    function drum(step: string, cue: boolean, chord: boolean, shape: string = "normal"): string {
-        return `<note>${chord ? "<chord/>" : ""}<unpitched><display-step>${step}</display-step><display-octave>4</display-octave></unpitched>
+    function drum(step: string, cue: boolean, chord: boolean, shape: string = "normal", octave: number = 4): string {
+        return `<note>${chord ? "<chord/>" : ""}<unpitched><display-step>${step}</display-step><display-octave>${octave}</display-octave></unpitched>
             <duration>2</duration><type${cue ? ' size="cue"' : ""}>quarter</type><stem>up</stem><notehead>${shape}</notehead></note>`;
     }
 
@@ -50,8 +50,66 @@ describe("Drum noteheads", (): void => {
         expect(head.getBBox().x + head.getBBox().width).to.be.closeTo(stem.getBBox().x + 0.75, 0.1);
     });
 
-    it("adds a diagonal stroke to a slashed head", async (): Promise<void> => {
+    it("colors both the glyph and the stroke of a slashed head", async (): Promise<void> => {
         await render(drum("E", false, false, "slashed"));
-        expect(div.querySelectorAll(".vf-notehead path").length).to.equal(2);
+        const paths: NodeListOf<SVGPathElement> = div.querySelectorAll(".vf-notehead path");
+        expect(paths.length).to.equal(2);
+        osmd.GraphicSheet.MeasureList[0][0].staffEntries[0].graphicalVoiceEntries[0].notes[0].setColor("#ff0000", {});
+        expect(paths[0].getAttribute("fill")).to.equal("#ff0000");
+        expect(paths[1].getAttribute("fill")).to.equal("none");
+        expect(paths[1].getAttribute("stroke")).to.equal("#ff0000");
+    });
+
+    it("sizes accidentals and dots by their own head in a mixed chord", async (): Promise<void> => {
+        async function widths(lowCue: boolean, highCue: boolean): Promise<number[]> {
+            const cue: string = ' size="cue"';
+            await render(`<note><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>3</duration>
+                <type${lowCue ? cue : ""}>quarter</type><dot/><accidental>sharp</accidental><stem>up</stem></note>
+                <note><chord/><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>3</duration>
+                <type${highCue ? cue : ""}>quarter</type><dot/><accidental>flat</accidental><stem>up</stem></note>`, "G");
+            const paths: NodeListOf<SVGGraphicsElement> = div.querySelectorAll(".vf-modifiers path");
+            expect(paths.length).to.equal(4);
+            return Array.from(paths, (path: SVGGraphicsElement): number => path.getBBox().width);
+        }
+
+        // Sharp, flat and their two dots, in key order.
+        const regular: number[] = await widths(false, false);
+        const cueWidths: number[] = await widths(true, true);
+        for (const lowCue of [true, false]) {
+            const mixed: number[] = await widths(lowCue, !lowCue);
+            for (let i: number = 0; i < mixed.length; i++) {
+                expect(cueWidths[i]).to.be.lessThan(regular[i]);
+                expect(mixed[i]).to.be.closeTo((i % 2 === 0) === lowCue ? cueWidths[i] : regular[i], 0.05);
+            }
+        }
+    });
+
+    it("keeps an inverted triangle cue head on its side of the stem", async (): Promise<void> => {
+        await render(drum("E", false, false, "inverted triangle") + drum("C", true, true, "inverted triangle", 5));
+        const heads: NodeListOf<SVGGraphicsElement> = div.querySelectorAll(".vf-notehead");
+        const cue: SVGRect = heads[1].getBBox();
+        const stem: SVGGraphicsElement = div.querySelector(".vf-stem");
+        expect(cue.x + cue.width).to.be.closeTo(stem.getBBox().x, 0.75);
+    });
+
+    it("does not shrink the cue head of a grace chord twice", async (): Promise<void> => {
+        function grace(note: string): string {
+            return note.replace("<note>", "<note><grace/>").replace("<duration>2</duration>", "").replace("quarter", "eighth");
+        }
+        await render(grace(drum("E", false, false)) + grace(drum("B", true, true)) + drum("E", false, false));
+        const heads: NodeListOf<SVGGraphicsElement> = div.querySelectorAll(".vf-modifiers .vf-notehead");
+        expect(heads.length).to.equal(2);
+        expect(heads[0].getBBox().width).to.be.closeTo(heads[1].getBBox().width, 0.01);
+    });
+
+    it("scales a cue slash towards the stem both alone and in a chord", async (): Promise<void> => {
+        await render(drum("E", true, false, "slash") + drum("E", false, false) + drum("B", true, true, "slash"));
+        const heads: NodeListOf<SVGGraphicsElement> = div.querySelectorAll(".vf-notehead");
+        const stems: NodeListOf<SVGGraphicsElement> = div.querySelectorAll(".vf-stem");
+        for (const i of [0, 1]) {
+            const slash: SVGRect = heads[2 * i].getBBox();
+            expect(slash.width).to.be.closeTo(15 * 0.66, 0.1);
+            expect(slash.x + slash.width).to.be.closeTo(stems[i].getBBox().x + 0.75, 0.1);
+        }
     });
 });

@@ -462,9 +462,7 @@ export class VexFlowGraphicalNote extends GraphicalNote {
     private static colorShapes(element: Element, color: string): void {
         if (element.children.length > 0) {
             for (const path of element.children) {
-                if (path.tagName !== "g") {
-                    path.setAttribute("fill", color);
-                } else if (path.classList.contains("vf-ornament")) {
+                if (path.tagName !== "g" || path.classList.contains("vf-ornament")) {
                     VexFlowGraphicalNote.colorShapes(path, color);
                 }
             }

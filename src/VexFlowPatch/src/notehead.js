@@ -221,16 +221,19 @@ export class NoteHead extends Note {
     const ctx = this.context;
     let head_x = this.getAbsoluteX();
     let y = this.y;
+    // VexFlowPatch: custom glyph offsets and hand-drawn shapes need the same scale as the glyph.
+    const glyph_font_scale = this.render_options.glyph_font_scale * this.headScale;
+    const scale = glyph_font_scale / Flow.DEFAULT_NOTATION_FONT_SCALE;
     if (this.custom_glyph) {
       // head_x += this.x_shift; // somehow some new percussion glyphs need to not apply this.x_shift
       head_x += this.x_shift_ledger_rest;
       if (this.stem_direction === Stem.UP) {
-        head_x += this.stem_up_x_offset;
+        head_x += this.stem_up_x_offset * scale;
         // VexFlowPatch: also allow notehead shift independent of stem length
-        y += (this.stem_up_y_shift || 0);
+        y += this.stem_up_y_shift * scale;
       } else if (this.stem_direction === Stem.DOWN) {
-        head_x += this.stem_down_x_offset
-        y += (this.stem_down_y_shift || 0)
+        head_x += this.stem_down_x_offset * scale;
+        y += this.stem_down_y_shift * scale;
       }
       y += this.y_shift_ledger_rest;
     }
@@ -239,10 +242,11 @@ export class NoteHead extends Note {
 
     // Begin and end positions for head.
     const stem_direction = this.stem_direction;
-    const glyph_font_scale = this.render_options.glyph_font_scale * this.headScale;
-    // Shrink towards the stem. Displaced heads sit on the opposite side.
-    if ((stem_direction === Stem.UP) !== !!this.displaced) {
-      head_x += this.width * (1 - this.headScale);
+    // VexFlowPatch: shrink towards the stem. Displaced heads sit on the opposite side.
+    // Unlike a glyph, a slash has a fixed width, even on a GraceNote.
+    if (scale !== 1 && (stem_direction === Stem.UP) !== !!this.displaced) {
+      const width = this.note_type === 's' ? Flow.SLASH_NOTEHEAD_WIDTH * scale : this.width * this.headScale;
+      head_x += this.width - width;
     }
 
     if (this.style) {
@@ -251,7 +255,7 @@ export class NoteHead extends Note {
 
     if (this.note_type === 's') {
       const staveSpace = this.stave.getSpacingBetweenLines();
-      drawSlashNoteHead(ctx, this.duration, head_x, y, stem_direction, staveSpace, this.headScale);
+      drawSlashNoteHead(ctx, this.duration, head_x, y, stem_direction, staveSpace, scale);
     } else {
       // Don't pass a 6th argument here: it is Glyph.renderGlyph's `nocache` flag, and a truthy
       // value disables the glyph outline cache and deletes the shared cached_outline, so the
@@ -263,7 +267,7 @@ export class NoteHead extends Note {
         const width = this.width * this.headScale;
         ctx.save();
         ctx.beginPath();
-        ctx.setLineWidth(Flow.STEM_WIDTH * this.headScale);
+        ctx.setLineWidth(Flow.STEM_WIDTH * scale);
         ctx.moveTo(head_x, y + width * 0.6);
         ctx.lineTo(head_x + width, y - width * 0.6);
         ctx.stroke();

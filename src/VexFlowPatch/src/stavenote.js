@@ -721,7 +721,7 @@ export class StaveNote extends StemmableNote {
       }
 
       lastLine = line;
-      // Keep per-head options attached to their keys through sorting and stem changes.
+      // VexFlowPatch: keep per-head options attached to their keys through sorting and stem changes.
       if (headOptions) props.headOptions = headOptions[i];
       this.keyProps.push(props);
     }
@@ -1023,7 +1023,8 @@ export class StaveNote extends StemmableNote {
   // * `index`: The index of the key that we're modifying
   // * `modifier`: The modifier to add
   addModifier(index, modifier) {
-    modifier.setNote(this);
+    // VexFlowPatch: dots and accidentals on a cue head in a regular chord use grace-note sizing.
+    modifier.setNote(this, this.note_heads[index]?.headScale < 1);
     modifier.setIndex(index);
     this.modifiers.push(modifier);
     this.setPreFormatted(false);
