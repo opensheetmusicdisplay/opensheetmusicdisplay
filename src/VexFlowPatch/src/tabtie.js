@@ -61,7 +61,7 @@ export class TabTie extends StaveTie {
       last_x_px = last_note.getTieLeftX() + this.render_options.tie_spacing;
       last_ys = last_note.getYs();
     } else {
-      last_x_px = first_note.getStave().getTieEndX();
+      last_x_px = this.getOpenEndX(first_x_px); // VexFlowPatch: can be a short tie, e.g. let ring
       last_ys = first_note.getYs();
       this.last_indices = this.first_indices;
     }
