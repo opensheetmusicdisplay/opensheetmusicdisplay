@@ -3,6 +3,7 @@ import {TestUtils} from "../../../Util/TestUtils";
 import {OpenSheetMusicDisplay} from "../../../../src/OpenSheetMusicDisplay/OpenSheetMusicDisplay";
 import {InstantaneousTempoExpression} from "../../../../src/MusicalScore/VoiceData/Expressions/InstantaneousTempoExpression";
 import {MultiTempoExpression} from "../../../../src/MusicalScore/VoiceData/Expressions/MultiTempoExpression";
+import {MusicPartManagerIterator} from "../../../../src/MusicalScore/MusicParts/MusicPartManagerIterator";
 import {StaffLine} from "../../../../src/MusicalScore/Graphical/StaffLine";
 import {unitInPixels} from "../../../../src/MusicalScore/Graphical/VexFlow/VexFlowMusicSheetDrawer";
 
@@ -276,6 +277,11 @@ describe("Metronome position rendering", (): void => {
                 `<per-minute>${value}</per-minute></metronome></direction-type>${sound}`);
         }
 
+        /** A measure of a whole note, after the given content. */
+        function measure(number: number, content: string): string {
+            return `<measure number="${number}">${content}${note("C", 4, "whole")}</measure>`;
+        }
+
         const fourNotes: string = note("C") + note("D") + note("E") + note("F");
 
         function textElement(text: string): SVGTextElement {
@@ -297,6 +303,24 @@ describe("Metronome position rendering", (): void => {
             expect(baselineOffset(text, markIndex), `baseline against "${text}"`).to.be.closeTo(0, 0.5);
         }
 
+        /** The boxes of the marks and texts drawn, to compare two drawings. */
+        function positions(): number[][] {
+            return Array.from(div.querySelectorAll<SVGGraphicsElement>(".vf-stavetempo, text"))
+                .map((element: SVGGraphicsElement): DOMRect => inkBox(element))
+                .map((box: DOMRect): number[] => [box.left, box.top, box.width, box.height].map(Math.round));
+        }
+
+        /** The quarter notes per minute that playback uses at each note. */
+        function playbackTempos(): number[] {
+            const iterator: MusicPartManagerIterator = osmd.Sheet.MusicPartManager.getIterator();
+            const tempos: number[] = [];
+            while (!iterator.EndReached) {
+                tempos.push(iterator.CurrentBpm);
+                iterator.moveToNext();
+            }
+            return tempos;
+        }
+
         function tempoLabels(): string[] {
             return osmd.Sheet.SourceMeasures[0].TempoExpressions.map(
                 (expression: MultiTempoExpression): string => expression.InstantaneousTempo.Label);
@@ -313,9 +337,99 @@ describe("Metronome position rendering", (): void => {
             expect(beside.top).to.be.closeTo(marks()[markIndex].top, 0.5);
         }
 
+        it("draws a mark after a mood word of its direction, on its line, and plays it", async (): Promise<void> => {
+            for (const sound of ["", '<sound tempo="76"/>']) {
+                await osmd.load(score(bpm(120) + note("C", 4, "whole"), "",
+                    `<measure number="2">${wordsAndMark("Dolce", 76, sound)}${note("D", 4, "whole")}</measure>`));
+                osmd.render();
+                expect(marks().length).to.equal(2);
+                expectAfter("Dolce", 1);
+                expect(playbackTempos(), `playback ${sound}`).to.deep.equal([120, 76]);
+            }
+        });
+
+        it("plays a mood word read as tempo at the tempo of the marks at its time", async (): Promise<void> => {
+            const hidden: (value: number, offset?: string) => string = (value: number, offset: string = ""): string =>
+                mark(`<beat-unit>quarter</beat-unit><per-minute>${value}</per-minute>`, offset).replace("<metronome>", '<metronome print-object="no">');
+            const later: string = `<measure number="2">${note("C", 4, "whole")}</measure>`;
+            // a second mark at the same time sets the tempo
+            await osmd.load(score(wordsAndMark("Dolce", 76) + hidden(92) + fourNotes, "", later));
+            expect(playbackTempos()).to.deep.equal([92, 92, 92, 92, 92]);
+            // a second mark in the same direction, two beats later
+            const both: string = words("Dolce", '<direction-type><metronome default-x="1"><beat-unit>quarter</beat-unit>' +
+                "<per-minute>76</per-minute></metronome></direction-type><direction-type><metronome print-object=\"no\">" +
+                "<beat-unit>quarter</beat-unit><per-minute>90</per-minute></metronome></direction-type>", 2);
+            await osmd.load(score(both + fourNotes, "", later));
+            expect(playbackTempos()).to.deep.equal([76, 76, 90, 90, 90]);
+        });
+
+        it("keeps the tempo of a mood word for \"a tempo\", also a word that only adds to a tempo", async (): Promise<void> => {
+            await osmd.load(score(bpm(120) + note("C", 4, "whole"), "",
+                measure(2, wordsAndMark("Grazioso", 76)) + measure(3, words("a tempo")) + measure(4, "")));
+            expect(playbackTempos()).to.deep.equal([120, 76, 76, 76]);
+        });
+
+        it("plays a change word at the time of a mood word as without it, in either order", async (): Promise<void> => {
+            const marking: string = wordsAndMark("Dolce", 76);
+            for (const content of [words("rit.") + marking, marking + words("rit.")]) {
+                await osmd.load(score(bpm(120) + note("C", 4, "whole"), "", measure(2, content) + measure(3, words("a tempo"))));
+                expect(playbackTempos()).to.deep.equal([120, 120, 120]);
+            }
+        });
+
         it("places the mark by itself where the tempo text is not drawn", async (): Promise<void> => {
             osmd.EngravingRules.RenderFirstTempoExpression = false;
             await expectPlacedByItself(words("Allegro") + bpm(120) + fourNotes);
+        });
+
+        it("keeps the tempo for \"a tempo\" of a temporary change at the time of a mood word", async (): Promise<void> => {
+            await osmd.load(score(bpm(120) + note("C", 4, "whole"), "",
+                measure(2, words("piu lento") + wordsAndMark("Dolce", 76)) + measure(3, words("a tempo"))));
+            // "piu lento" plays its default of 48 over the mark, as without the mood word
+            expect(playbackTempos()).to.deep.equal([120, 48, 120]);
+        });
+
+        it("keeps two mood words of one direction a mood, and one beside marks that are not drawn", async (): Promise<void> => {
+            const two: string = wordsAndMark("Dolce", 76).replace("</direction-type>",
+                "</direction-type><direction-type><words>cantabile</words></direction-type>");
+            await osmd.load(score(two + fourNotes));
+            expect(tempoLabels()).to.not.include("Dolce");
+            expect(tempoLabels()).to.not.include("cantabile");
+            osmd.EngravingRules.MetronomeMarksDrawn = false;
+            await osmd.load(score(wordsAndMark("Dolce", 76) + fourNotes));
+            expect(tempoLabels()).to.not.include("Dolce");
+        });
+
+        it("reads a mood word at the time of the mark, also with a default-x of its own", async (): Promise<void> => {
+            // the offset applies to the mark, which has no default-x
+            for (const sound of ["", '<sound tempo="76"/>']) {
+                const late: string = words("Dolce", "<direction-type><metronome><beat-unit>quarter</beat-unit>" +
+                    `<per-minute>76</per-minute></metronome></direction-type>${sound}`, 2).replace("<words>", '<words default-x="20">');
+                await osmd.load(score(bpm(120) + note("C") + note("D") + late + note("E") + note("F") + note("G"), "",
+                    `<measure number="2">${note("C", 4, "whole")}</measure>`));
+                osmd.render();
+                expectAfter("Dolce", 1);
+                // a <sound> without an offset of its own plays where the direction is, two beats before the mark
+                expect(playbackTempos(), `playback ${sound}`).to.deep.equal(sound ? [120, 120, 76, 76, 76, 76] : [120, 120, 120, 120, 76, 76]);
+            }
+        });
+
+        it("keeps the color of a mood word read as tempo", async (): Promise<void> => {
+            const colored: string = wordsAndMark("Dolce", 76).replace("<words>", '<words color="#FF0000">');
+            await osmd.load(score(colored + fourNotes));
+            osmd.render();
+            expectAfter("Dolce");
+            expect(textElement("Dolce").getAttribute("fill").toLowerCase()).to.equal("#ff0000");
+        });
+
+        it("draws the same when rendering again", async (): Promise<void> => {
+            await osmd.load(score(wordsAndMark("Dolce", 76) + note("C", 2, "half") + words("Allegro") + bpm(132) + note("E", 2, "half")));
+            osmd.render();
+            expectAfter("Dolce");
+            expectAfter("Allegro", 1);
+            const first: number[][] = positions();
+            osmd.render();
+            expect(positions()).to.deep.equal(first);
         });
 
         it("draws a mark after tempo text from a separate direction at the same time", async (): Promise<void> => {
@@ -417,6 +531,16 @@ describe("Metronome position rendering", (): void => {
             expectAfter("Allegro");
             expect(separate(marks()[0], marks()[1])).to.equal(true);
             expect(separate(marks()[1], inkBox(textElement("Allegro")))).to.equal(true);
+        });
+
+        it("keeps a mood word a mood beside a mark that is not printed, or has no number", async (): Promise<void> => {
+            for (const content of [wordsAndMark("Dolce", 76, "", ' print-object="no"'),
+                words("Dolce", "<direction-type><metronome><beat-unit>quarter</beat-unit><beat-unit>half</beat-unit></metronome></direction-type>")]) {
+                await osmd.load(score(content + fourNotes));
+                osmd.render();
+                expect(tempoLabels()).to.not.include("Dolce");
+                textElement("Dolce");
+            }
         });
 
         it("lifts a rehearsal mark above the text and the mark beside it", async (): Promise<void> => {

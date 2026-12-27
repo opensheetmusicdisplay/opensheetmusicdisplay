@@ -11,6 +11,7 @@ import {IXmlAttribute, IXmlElement} from "../../../Common/FileIO/Xml";
 import {SourceMeasure} from "../../VoiceData/SourceMeasure";
 import {InstantaneousTempoExpression, MetronomeNote, MetronomeNoteGroup, MetronomeTuplet} from "../../VoiceData/Expressions/InstantaneousTempoExpression";
 import {MoodExpression} from "../../VoiceData/Expressions/MoodExpression";
+import {EngravingRules} from "../../Graphical/EngravingRules";
 import {UnknownExpression} from "../../VoiceData/Expressions/UnknownExpression";
 import {AbstractExpression, PlacementEnum} from "../../VoiceData/Expressions/AbstractExpression";
 import {TextAlignmentEnum} from "../../../Common/Enums/TextAlignment";
@@ -202,6 +203,14 @@ export class ExpressionReader {
                 this.soundDynamicTimestamp = this.readDirectionTimestamp(soundOffset, inSourceMeasureCurrentFraction);
             }
         }
+        // Words beside a printed metronome mark with a number are a tempo marking, also those that are a mood elsewhere,
+        //   e.g. "Dolce". Not one of several words of the direction, which are drawn together as a mood.
+        const rules: EngravingRules = currentMeasure.Rules;
+        const printedMark: IXmlElement = rules.PlaceMetronomeMarkBesideTempoText && rules.MetronomeMarksDrawn &&
+            dirNodes.filter((node: IXmlElement): boolean => !!node.element("words")).length === 1 ? dirNodes
+            .map((node: IXmlElement): IXmlElement => node.element("metronome"))
+            .find((metronome: IXmlElement): boolean => !!metronome?.element("beat-unit") &&
+                /\d/.test(metronome.element("per-minute")?.value) && metronome.attribute("print-object")?.value !== "no") : undefined;
         const originalDirectionTimestamp: Fraction = this.directionTimestamp;
         for (const dirNode of dirNodes) {
             this.directionTimestamp = originalDirectionTimestamp;
@@ -280,16 +289,28 @@ export class ExpressionReader {
                 this.lastWordsExpression = undefined; // set where the words get an expression, for dashes after them (readDashes())
                 this.lastWordsMeasure = currentMeasure;
                 this.lastWordsFraction = inSourceMeasureCurrentFraction.clone();
-                if (isTempoInstruction) {
+                // not the words that are a tempo anyway, e.g. "Animato"
+                const isMoodTempo: boolean = !!printedMark && MoodExpression.isInputStringMood(text.trim()) &&
+                    !InstantaneousTempoExpression.isInputStringInstantaneousTempo(text.trim()) &&
+                    !ContinuousTempoExpression.isInputStringContinuousTempo(text.trim());
+                if (isTempoInstruction || isMoodTempo) {
+                    // A mood word read as tempo is at the time of its mark: whether the offset applies to either depends on
+                    //   its default-x.
+                    const positionNode: IXmlElement = isMoodTempo ? printedMark : dirContentNode;
                     this.directionTimestamp = this.readDirectionTimestamp(
-                        dirContentNode.attribute("default-x") ? undefined : offsetNode, inSourceMeasureCurrentFraction);
+                        positionNode.attribute("default-x") ? undefined : offsetNode, inSourceMeasureCurrentFraction);
                     this.createNewTempoExpressionIfNeeded(currentMeasure);
                     this.currentMultiTempoExpression.CombinedExpressionsText = text;
                     const instantaneousTempoExpression: InstantaneousTempoExpression = new InstantaneousTempoExpression(
                         text, this.placement, this.staffNumber, this.soundTempo, this.currentMultiTempoExpression);
                     instantaneousTempoExpression.language = dirContentNode.attribute("xml:lang")?.value;
+                    const color: string = dirContentNode.attribute("color")?.value;
+                    if (isMoodTempo && color) { // as interpretWords() would have given the mood
+                        instantaneousTempoExpression.ColorXML = musicXmlColorToCss(color, this.musicSheet.XmlColorAlphaLast);
+                    }
                     this.currentMultiTempoExpression.addExpression(instantaneousTempoExpression, "");
                     this.lastWordsExpression = instantaneousTempoExpression;
+                    instantaneousTempoExpression.takesTempoInForce = isMoodTempo && !isTempoInstruction;
                 } else {
                     this.interpretWords(dirContentNode, text, currentMeasure, timestampFraction);
                 }

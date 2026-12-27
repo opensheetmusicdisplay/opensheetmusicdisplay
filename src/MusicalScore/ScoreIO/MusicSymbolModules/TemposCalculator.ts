@@ -67,6 +67,11 @@ export class TemposCalculator implements IAfterSheetReadingModule {
             if (mteIndex > 0 && !mte.AbsolutePlaybackTimestamp.Equals(mteSource[mteIndex - 1].AbsolutePlaybackTimestamp)) {
                 tempoBeforeTimestamp = previousTempo;
             }
+            if (mte.InstantaneousTempo?.takesTempoInForce) {
+                // sorted after the metronome marks at its time, so theirs is in force here
+                mte.InstantaneousTempo.TempoInBpm = previousTempo;
+                mte.InstantaneousTempo.TempoType = TempoType.inst;
+            }
             if (previousMte === null || mte.AbsoluteTimestamp !== previousMte.AbsoluteTimestamp) {
                 // Here we make sure that all Inst tempos have a non-zero BPM.
                 if (mte.InstantaneousTempo != null && mte.InstantaneousTempo.TempoInBpm === 0.0) {
@@ -290,6 +295,9 @@ export class TempoSorter {
         return ret;
     }
     public static calcSortPriority(z: MultiTempoExpression): number {
+        if (z.InstantaneousTempo?.takesTempoInForce) {
+            return 1.5; // after the metronome marks, and before what changes their tempo
+        }
         if (z.InstantaneousTempo != null) {
             switch (z.InstantaneousTempo.TempoType) {
                 case TempoType.metronomeMark:

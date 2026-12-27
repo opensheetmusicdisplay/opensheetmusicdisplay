@@ -64,6 +64,9 @@ export class InstantaneousTempoExpression extends AbstractTempoExpression {
     public isMetronomeMark: boolean;
     /** Whether a metronome mark is drawn (false for MusicXML print-object="no"). A hidden mark still sets the tempo. */
     public printObject: boolean = true;
+    /** Whether this is tempo text without a tempo of its own, e.g. "Dolce" beside a metronome mark, which plays the tempo
+     *  of the marks at its time (set by TemposCalculator). */
+    public takesTempoInForce: boolean;
     /** For complex metronome marks (note equations like swing): left-side note group */
     public metronomeNoteGroupLeft: MetronomeNoteGroup;
     /** For complex metronome marks (note equations like swing): right-side note group */

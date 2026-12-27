@@ -690,7 +690,9 @@ export class EngravingRules {
      *  words are placed under (over) the dynamic. Default true. */
     public PlaceWordsBesideSameTimeDynamic: boolean;
     /** Whether a metronome mark is drawn on the line of the tempo text at the same time, after it, e.g. "Allegro ♩ = 120",
-     *  where there is room. Otherwise it is placed by itself, over the text where they overlap. Default true. */
+     *  where there is room. Otherwise it is placed by itself, over the text where they overlap.
+     *  Also reads the mood word of a direction with such a mark, e.g. "Dolce", as tempo text, if MetronomeMarksDrawn. That
+     *  applies from the next load(). Default true. */
     public PlaceMetronomeMarkBesideTempoText: boolean;
     /** Skip a dynamic marking that repeats the currently active one, i.e. has the same text (e.g. a second p in a row). Default false. */
     public IgnoreRepeatedDynamics: boolean;
