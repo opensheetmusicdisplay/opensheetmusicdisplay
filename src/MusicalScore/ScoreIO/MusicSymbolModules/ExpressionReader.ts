@@ -26,6 +26,8 @@ import { musicXmlColorToCss } from "../../../Common/DataObjects/XmlColor";
 export class ExpressionReader {
     private musicSheet: MusicSheet;
     private placement: PlacementEnum;
+    /** See AbstractExpression.MovedBelow. */
+    private movedBelow: boolean;
     private soundTempo: number;
     private soundTimestamp: Fraction;
     private explicitSoundTempo: number;
@@ -108,6 +110,11 @@ export class ExpressionReader {
                 this.placement = PlacementEnum.Below;
             }
         }
+        // Dorico keeps placement="above" for text and dynamics that were moved below the staff
+        this.movedBelow = this.placement === PlacementEnum.Above && ExpressionReader.isPositionedBelowStaff(directionTypeNodes);
+        if (this.movedBelow) {
+            this.placement = PlacementEnum.Below;
+        }
         try {
             for (const directionTypeNode of directionTypeNodes) {
                 const wedgeNode: IXmlElement = directionTypeNode.element("wedge");
@@ -158,6 +165,28 @@ export class ExpressionReader {
                 this.placement = PlacementEnum.Above;
                  } else { this.placement = PlacementEnum.Below; }
         }
+    }
+    /** The default-y of the bottom line of a staff, in tenths of a staff space from its top line. */
+    private static readonly BottomLineYXml: number = -40;
+    /** Whether a direction has only words (with their symbols and dashes), dynamics and hairpins, positioned below the staff:
+     *  by the positions of its dynamics, which the rest goes with, without one by those of its hairpins, then of its words.
+     *  A metronome mark or other content keeps the direction on the side the file's placement says. */
+    private static isPositionedBelowStaff(directionTypeNodes: IXmlElement[]): boolean {
+        const nodes: IXmlElement[] = [].concat(...directionTypeNodes.map((node: IXmlElement): IXmlElement[] => node.elements()));
+        if (!nodes.every((node: IXmlElement): boolean => ["words", "symbol", "dashes", "dynamics", "wedge"].includes(node.name))) {
+            return false;
+        }
+        const positionsOf: (name: string) => number[] = (name: string): number[] => nodes
+            .filter((node: IXmlElement): boolean => node.name === name && node.attribute("type")?.value !== "stop")
+            .map((node: IXmlElement): number => ExpressionReader.readYPositionXml(node))
+            .filter((position: number): boolean => position !== undefined);
+        const positions: number[] = ["dynamics", "wedge", "words"].map(positionsOf)
+            .find((found: number[]): boolean => found.length > 0);
+        return positions !== undefined && positions.every((position: number): boolean => position < ExpressionReader.BottomLineYXml);
+    }
+    /** The placement of tempo words, which aren't moved below the staff with other words (see AbstractExpression.MovedBelow). */
+    private get tempoPlacement(): PlacementEnum {
+        return this.movedBelow ? PlacementEnum.Above : this.placement;
     }
     public read(directionNode: IXmlElement, currentMeasure: SourceMeasure,
                 inSourceMeasureCurrentFraction: Fraction, inSourceMeasurePreviousFraction: Fraction = undefined,
@@ -286,7 +315,7 @@ export class ExpressionReader {
                     this.createNewTempoExpressionIfNeeded(currentMeasure);
                     this.currentMultiTempoExpression.CombinedExpressionsText = text;
                     const instantaneousTempoExpression: InstantaneousTempoExpression = new InstantaneousTempoExpression(
-                        text, this.placement, this.staffNumber, this.soundTempo, this.currentMultiTempoExpression);
+                        text, this.tempoPlacement, this.staffNumber, this.soundTempo, this.currentMultiTempoExpression);
                     instantaneousTempoExpression.language = dirContentNode.attribute("xml:lang")?.value;
                     this.currentMultiTempoExpression.addExpression(instantaneousTempoExpression, "");
                     this.lastWordsExpression = instantaneousTempoExpression;
@@ -831,6 +860,7 @@ export class ExpressionReader {
                         markingEnum);
                 instantaneousDynamicExpression.InMeasureTimestamp = inSourceMeasureCurrentFraction.clone();
                 instantaneousDynamicExpression.YPositionXml = ExpressionReader.readYPositionXml(dynamicsNode);
+                instantaneousDynamicExpression.MovedBelow = this.movedBelow;
                 this.getMultiExpression.addExpression(instantaneousDynamicExpression, "");
                 // addExpression unnecessary now?:
                 //const multiExpression = this.getMultiExpression(ExpressionType.InstantaneousDynamic, numberXml);
@@ -988,7 +1018,7 @@ export class ExpressionReader {
         return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(decimal) ? Number(decimal) : NaN;
     }
 
-    /** The vertical position a `<words>` or `<dynamics>` element gives, in tenths of a staff space (see
+    /** The vertical position a `<words>`, `<dynamics>` or `<wedge>` element gives, in tenths of a staff space (see
      *  AbstractExpression.YPositionXml): its default-y plus its relative-y, or undefined without a default-y (a relative-y
      *  alone is relative to a position the file doesn't give). */
     private static readYPositionXml(node: IXmlElement): number {
@@ -1120,7 +1150,7 @@ export class ExpressionReader {
             this.currentMultiTempoExpression.CombinedExpressionsText = inputString;
             if (isInstantaneousTempo) {
                 const instantaneousTempoExpression: InstantaneousTempoExpression = new InstantaneousTempoExpression(  stringTrimmed,
-                                                                                                                      this.placement,
+                                                                                                                      this.tempoPlacement,
                                                                                                                       this.staffNumber,
                                                                                                                       this.soundTempo,
                                                                                                                       this.currentMultiTempoExpression);
@@ -1133,7 +1163,7 @@ export class ExpressionReader {
             if (isContinuousTempo) {
                 const continuousTempoExpression: ContinuousTempoExpression = new ContinuousTempoExpression(
                     stringTrimmed,
-                    this.placement,
+                    this.tempoPlacement,
                     this.staffNumber,
                     this.currentMultiTempoExpression);
                 continuousTempoExpression.ColorXML = fontColor;
@@ -1171,6 +1201,7 @@ export class ExpressionReader {
                     stringTrimmed);
             continuousDynamicExpression.ColorXML = fontColor;
             continuousDynamicExpression.language = language;
+            continuousDynamicExpression.MovedBelow = this.movedBelow;
             const openWordContinuousDynamic: MultiExpression = this.getMultiExpression;
             if (openWordContinuousDynamic) {
                 this.closeOpenContinuousDynamic(openWordContinuousDynamic.StartingContinuousDynamic, currentMeasure, inSourceMeasureCurrentFraction);
@@ -1194,6 +1225,7 @@ export class ExpressionReader {
             moodExpression.language = language;
             moodExpression.YPositionXml = yPositionXml;
             moodExpression.LeftAligned = leftAligned;
+            moodExpression.MovedBelow = this.movedBelow;
             multiExpression.addExpression(moodExpression, prefix);
             this.lastWordsExpression = moodExpression;
             return true;
@@ -1233,6 +1265,7 @@ export class ExpressionReader {
         unknownExpression.defaultYXml = defaultYXml;
         unknownExpression.YPositionXml = yPositionXml;
         unknownExpression.LeftAligned = leftAligned;
+        unknownExpression.MovedBelow = this.movedBelow;
         unknownExpression.parentMeasure = currentMeasure;
         unknownMultiExpression.addExpression(unknownExpression, prefix);
         this.lastWordsExpression = unknownExpression;

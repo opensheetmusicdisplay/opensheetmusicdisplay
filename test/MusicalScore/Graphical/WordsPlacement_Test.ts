@@ -5,11 +5,13 @@ import { GraphicalDashes } from "../../../src/MusicalScore/Graphical/GraphicalDa
 import { GraphicalInstantaneousDynamicExpression } from "../../../src/MusicalScore/Graphical/GraphicalInstantaneousDynamicExpression";
 import { GraphicalUnknownExpression } from "../../../src/MusicalScore/Graphical/GraphicalUnknownExpression";
 import { StaffLine } from "../../../src/MusicalScore/Graphical/StaffLine";
+import { PlacementEnum } from "../../../src/MusicalScore/VoiceData/Expressions/AbstractExpression";
 import { TestUtils } from "../../Util/TestUtils";
 
 /**
- * Where words are drawn: starting at their note for justify="left" or halign="left", and words above and below the
- * staff at one time as two labels.
+ * Where words are drawn: below the staff for placement="above" with a default-y below it (Dorico keeps "above" on text
+ * moved to the other side; dynamics too, and words stay on the side of a dynamic at their time), starting at their note
+ * for justify="left" or halign="left", and words above and below the staff at one time as two labels.
  */
 describe("Words placement", () => {
     let container: HTMLElement;
@@ -76,6 +78,54 @@ describe("Words placement", () => {
         return box.RelativePosition.y + box.BorderTop >= 3.99 ? "below" : "inside";
     }
 
+    it("draws words \"above\" with a default-y below the staff below it, adding relative-y", async () => {
+        await render([
+            direction("above", words("moved", " default-y=\"-70\"")),
+            direction("above", words("shifted down", " default-y=\"10\" relative-y=\"-80\"")),
+            direction("above", words("shifted up", " default-y=\"-70\" relative-y=\"90\"")),
+            direction("above", words("inside", " default-y=\"-30\"")),
+            direction("above", words("on the line", " default-y=\"-40\"")),
+            direction("above", words("unpositioned")),
+            direction("above", words("relative only", " relative-y=\"-80\"")),
+            direction("above", words("cresc.", " default-y=\"-70\"")),
+            direction("above", words("accel.", " default-y=\"-70\"")),
+            direction("above", words("rit.", " default-y=\"-70\""))
+        ]);
+        // tempo words aren't moved
+        for (const measure of [8, 9]) {
+            expect(osmd.Sheet.SourceMeasures[measure].TempoExpressions[0].getPlacementOfFirstEntry()).to.equal(PlacementEnum.Above);
+        }
+        // drawn as a dynamic, not as words
+        expect(osmd.Sheet.SourceMeasures[7].StaffLinkedExpressions[0][0].StartingContinuousDynamic.Placement).to.equal(PlacementEnum.Below);
+        expect(side(label("moved"))).to.equal("below");
+        expect(side(label("shifted down"))).to.equal("below");
+        for (const text of ["shifted up", "inside", "on the line", "unpositioned", "relative only"]) {
+            expect(side(label(text)), text).to.equal("above");
+        }
+    });
+
+    it("takes a default-y as relative to the words' own staff", async () => {
+        await render([direction("above", words("moved", " default-y=\"-70\""), 2)], 2);
+        expect(side(label("moved", 1))).to.equal("below");
+        expect(wordsLabels(0).length).to.equal(0);
+    });
+
+    it("keeps words above that share their direction with a higher dynamic or hairpin, and moves ones with dashes", async () => {
+        await render([
+            direction("above", [words("piu", " default-y=\"-70\""), "<dynamics default-y=\"20\"><f/></dynamics>"]),
+            direction("above", [words("hold", " default-y=\"-70\""), "<wedge type=\"crescendo\" default-y=\"20\"/>"]),
+            direction("above", "<wedge type=\"stop\"/>"),
+            direction("above", [words("hush", " default-y=\"-70\""), "<dashes type=\"start\"/>"]),
+            direction("above", "<dashes type=\"stop\"/>")
+        ]);
+        const dynamic: GraphicalInstantaneousDynamicExpression = staffLine().AbstractExpressions.find((expression): boolean =>
+            expression instanceof GraphicalInstantaneousDynamicExpression) as GraphicalInstantaneousDynamicExpression;
+        expect(dynamic.Placement).to.equal(PlacementEnum.Above);
+        expect(side(label("piu"))).to.equal("above");
+        expect(side(label("hold"))).to.equal("above");
+        expect(side(label("hush"))).to.equal("below");
+    });
+
     it("starts words at their note for justify or halign \"left\", and centers them on it otherwise", async () => {
         await render([
             direction("above", words("centered words")),
@@ -122,6 +172,62 @@ describe("Words placement", () => {
         expect(side(label("over"))).to.equal("above");
         expect(piu.RelativePosition.x + piu.BorderMarginRight).to.be.closeTo(
             dynamic.PositionAndShape.RelativePosition.x + dynamic.PositionAndShape.BorderMarginLeft, 0.01);
+    });
+
+    it("keeps words on the side of the dynamic at their time, whether the file moves both below or only one", async () => {
+        const piu: (attributes: string) => string = (attributes): string => direction("above", words("piu", attributes));
+        const f: (attributes: string) => string = (attributes): string => direction("above", `<dynamics${attributes}><f/></dynamics>`);
+        const low: string = " default-y=\"-70\"";
+        await render([
+            piu(low) + f(low),
+            direction("above", [words("piu", low), `<dynamics${low}><f/></dynamics>`]),
+            piu(low) + f(""),
+            piu("") + f(low),
+            piu(" default-y=\"20\"") + f(low)
+        ]);
+        const onSide: (expression: any) => boolean[] = (expression): boolean[] => [0, 1, 2, 3, 4].map((measure: number): boolean =>
+            staffLine().AbstractExpressions.some((other: any): boolean => other instanceof expression &&
+                other.parentMeasure === osmd.Sheet.SourceMeasures[measure] && other.Placement === PlacementEnum.Below));
+        expect(onSide(GraphicalInstantaneousDynamicExpression), "dynamics below").to.deep.equal([true, true, false, true, true]);
+        expect(onSide(GraphicalUnknownExpression), "words below").to.deep.equal([true, true, false, true, true]);
+    });
+
+    it("keeps text on the dynamic's side just around the bottom line, also \"cresc.\"", async () => {
+        const text: (content: string, attributes: string) => string = (content, attributes): string =>
+            direction("above", words(content, attributes));
+        const f: (attributes: string) => string = (attributes): string => direction("above", `<dynamics${attributes}><f/></dynamics>`);
+        const low: string = " default-y=\"-70\"";
+        await render([
+            text("piu", " default-y=\"-38\"") + f(" default-y=\"-42\""),
+            text("cresc.", "") + f(low),
+            text("cresc.", low) + f("")
+        ]);
+        expect(side(label("piu"))).to.equal("below");
+        const cresc: (measure: number) => PlacementEnum = (measure): PlacementEnum => osmd.Sheet.SourceMeasures[measure]
+            .StaffLinkedExpressions[0].find((multiExpression): boolean => multiExpression.StartingContinuousDynamic !== undefined)
+            .StartingContinuousDynamic.Placement;
+        expect(cresc(1)).to.equal(PlacementEnum.Below);
+        expect(cresc(2)).to.equal(PlacementEnum.Above);
+    });
+
+    it("goes by the dynamic's position where words and a dynamic share a direction", async () => {
+        const piuF: (piu: number, f: number) => string = (piu, f): string =>
+            direction("above", [words("piu", ` default-y="${piu}"`), `<dynamics default-y="${f}"><f/></dynamics>`]);
+        await render([piuF(20, -70), piuF(-70, 20)]);
+        expect(wordsLabels().map(side)).to.deep.equal(["below", "above"]);
+    });
+
+    it("moves a hairpin below with its dynamics, and words sharing its direction with it", async () => {
+        const low: string = " default-y=\"-70\"";
+        await render([
+            direction("above", `<dynamics${low}><p/></dynamics>`) + direction("above", `<wedge type="crescendo"${low}/>`),
+            direction("above", "<wedge type=\"stop\"/>") + direction("above", `<dynamics${low}><f/></dynamics>`),
+            direction("above", [words("poco", " default-y=\"20\""), `<wedge type="diminuendo"${low}/>`]),
+            direction("above", "<wedge type=\"stop\"/>")
+        ]);
+        const placements: PlacementEnum[] = staffLine().AbstractExpressions.map((expression: any): PlacementEnum => expression.Placement);
+        expect(placements.length).to.equal(5); // p, two hairpins, f and "poco"
+        expect(placements.every((placement: PlacementEnum): boolean => placement === PlacementEnum.Below)).to.equal(true);
     });
 
     it("draws the dashes after the words they follow where words above and below are at one time", async () => {

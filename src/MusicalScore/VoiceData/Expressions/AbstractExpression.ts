@@ -12,6 +12,8 @@ export class AbstractExpression {
     public YPositionXml: number;
     /** Whether the file says the words start at their position: MusicXML halign, or justify without halign, is "left". */
     public LeftAligned: boolean;
+    /** Whether the file says "above" but positions the words or dynamic below the staff, so that the reader sets their placement to below. */
+    public MovedBelow: boolean;
     /** The dashed line that extends the expression's text up to where it stops applying, e.g. "cresc. - - - -":
      *  MusicXML `<dashes>`. Undefined if the text has none. */
     public Dashes: Dashes;

@@ -35,6 +35,7 @@ import { BoundingBox } from "./BoundingBox";
 import { Instrument } from "../Instrument";
 import { GraphicalLabel } from "./GraphicalLabel";
 import { TextAlignmentEnum } from "../../Common/Enums/TextAlignment";
+import { InstantaneousDynamicExpression } from "../VoiceData/Expressions/InstantaneousDynamicExpression";
 import { VerticalGraphicalStaffEntryContainer } from "./VerticalGraphicalStaffEntryContainer";
 import { KeyInstruction } from "../VoiceData/Instructions/KeyInstruction";
 import { AbstractNotationInstruction } from "../VoiceData/Instructions/AbstractNotationInstruction";
@@ -1423,6 +1424,7 @@ export abstract class MusicSheetCalculator {
         if (!this.leadSheet) {
             this.calculatedDashes.clear();
             // calculate all Instantaneous/Continuous Dynamics Expressions
+            this.keepTextOnDynamicsSide();
             this.calculateDynamicExpressions();
             // Calculate the alignment of close dynamics, before the words are placed:
             //   it moves dynamics away from the staff, where words placed before could be.
@@ -5058,6 +5060,42 @@ export abstract class MusicSheetCalculator {
 
     //So we can track shared notes bounding boxes to avoid collision + skyline issues
     protected dynamicExpressionMap: Map<number, BoundingBox> = new Map<number, BoundingBox>();
+
+    /** Text marked "above" stays on the side of a dynamic at its time ("piu f", "f cresc.") where only one of the two was moved
+     *  below the staff (see AbstractExpression.MovedBelow): it follows the dynamic, whatever its own position says. */
+    private keepTextOnDynamicsSide(): void {
+        for (const sourceMeasure of this.graphicalMusicSheet.ParentMusicSheet.SourceMeasures) {
+            for (const multiExpressions of sourceMeasure.StaffLinkedExpressions) {
+                const dynamicsByTime: Map<number, InstantaneousDynamicExpression[]> = new Map<number, InstantaneousDynamicExpression[]>();
+                for (const multiExpression of multiExpressions) {
+                    if (multiExpression.InstantaneousDynamic) {
+                        const time: number = multiExpression.Timestamp.RealValue;
+                        dynamicsByTime.set(time, [...(dynamicsByTime.get(time) ?? []), multiExpression.InstantaneousDynamic]);
+                    }
+                }
+                for (const multiExpression of multiExpressions) {
+                    const dynamics: InstantaneousDynamicExpression[] = dynamicsByTime.get(multiExpression.Timestamp.RealValue);
+                    if (!dynamics) {
+                        continue;
+                    }
+                    const above: boolean = dynamics.some((dynamic): boolean => dynamic.Placement === PlacementEnum.Above);
+                    const moved: boolean = dynamics.some((dynamic): boolean => dynamic.MovedBelow);
+                    for (const entry of multiExpression.EntriesList) {
+                        const text: AbstractExpression = entry.expression;
+                        if (!(text instanceof MoodExpression || text instanceof UnknownExpression ||
+                            text instanceof ContinuousDynamicExpression && text.Label)) {
+                            continue; // a dynamic or wedge
+                        }
+                        if (above && text.MovedBelow) {
+                            text.Placement = PlacementEnum.Above;
+                        } else if (!above && moved && text.Placement === PlacementEnum.Above) {
+                            text.Placement = PlacementEnum.Below;
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private calculateDynamicExpressions(): void {
         const maxIndex: number = Math.min(this.graphicalMusicSheet.ParentMusicSheet.SourceMeasures.length - 1, this.rules.MaxMeasureToDrawIndex);
