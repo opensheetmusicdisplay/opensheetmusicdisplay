@@ -7,6 +7,7 @@
 
 import { Vex } from './vex';
 import { Modifier } from './modifier';
+import { NoteheadParentheses } from './noteheadparentheses'; // VexFlowPatch
 import { Renderer } from './renderer';
 import { StaveNote } from './stavenote';
 
@@ -19,6 +20,9 @@ export class StringNumber extends Modifier {
     const left_shift = state.left_shift;
     const right_shift = state.right_shift;
     const num_spacing = 1;
+    // VexFlowPatch: the shifts that only notehead parentheses made don't count as room for a displaced head
+    const parentheses_left = state.parentheses_left_width || 0;
+    const parentheses_right = state.parentheses_right_width || 0;
 
     if (!nums || nums.length === 0) return this;
 
@@ -45,10 +49,10 @@ export class StringNumber extends Modifier {
         if (note !== prev_note) {
           for (let n = 0; n < note.keys.length; ++n) {
             props_tmp = note.getKeyProps()[n];
-            if (left_shift === 0) {
+            if (left_shift === parentheses_left) {
               shift_left = props_tmp.displaced ? note.getExtraLeftPx() : shift_left;
             }
-            if (right_shift === 0) {
+            if (right_shift === parentheses_right) {
               shift_right = props_tmp.displaced ? note.getExtraRightPx() : shift_right;
             }
           }
@@ -161,7 +165,8 @@ export class StringNumber extends Modifier {
 
     const line_space = this.note.stave.options.spacing_between_lines_px;
 
-    const start = this.note.getModifierStartXY(this.position, this.index);
+    // VexFlowPatch: clear of notehead parentheses on a flagged second
+    const start = this.note.getModifierStartXY(this.position, this.index, NoteheadParentheses.startOptions(this.note));
     let dot_x = (start.x + this.x_shift + this.x_offset);
     let dot_y = start.y + this.y_shift + this.y_offset;
 

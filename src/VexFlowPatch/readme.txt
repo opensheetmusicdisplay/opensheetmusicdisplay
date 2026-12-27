@@ -18,6 +18,9 @@ and a file patched later would otherwise stay patched in node_modules when build
 When patching one of them, its diff then only shows the patch (the "// VexFlowPatch:" lines).
 Left out: the fonts that vexflow 1.2.93 doesn't import (fonts/gonville*.js, custom_glyphs.js, microtonal.js).
 
+accidental.js (custom addition):
+format(): don't count the width of notehead parentheses twice
+
 articulation.js (custom addition):
 respect modifier.y_shift (y_shift affects y position of rendering)
 breath mark support
@@ -48,6 +51,10 @@ comment out unnecessary error thrown, which prevents the fix to
   layouting improvements with whole measure rests and e.g. 12/8 rhythm in #1187.
   (custom addition, unnecessary in vexflow 4)
 fix x set to NaN when totalTicks = 0 (bugfix for some tab scores, not sure if fixed in vexflow 4)
+
+frethandfinger.js, stringnumber.js (custom addition):
+format(): keep numbers beside a displaced head clear of it and of notehead parentheses
+draw(): draw numbers right of a flagged second with notehead parentheses right of the flag
 
 glyph.js (custom addition):
 cache outline bounding boxes, glyph widths and scaled outline segments, and hand outlines to OSMD's geometric skyline context directly (performance, #1681, #1704, #1712, #1713, #1786)
