@@ -1946,11 +1946,16 @@ export class VexFlowMeasure extends GraphicalMeasure {
                         this.rules.TabTupletsBracketed
                       );
                       let location: number = VF.Tuplet.LOCATION_TOP;
-                      // Beaming resolves automatic stems after the XML reader has chosen its fallback placement.
-                      const first: VF.StaveNote = tupletStaveNotes[0];
-                      const beam: VF.Beam = (first as any).beam;
-                      if (!tuplet.PlacementFromXml && beam && tupletStaveNotes.every((note: VF.StaveNote) => (note as any).beam === beam)) {
-                          location = first.getStemDirection() === VF.Stem.DOWN ? VF.Tuplet.LOCATION_BOTTOM : VF.Tuplet.LOCATION_TOP;
+                      // Like the reader, use the first non-rest, now with its stem resolved by VexFlow.
+                      const first: VexFlowVoiceEntry = tupletVoiceEntries.find(entry => !entry.notes[0].sourceNote.isRest());
+                      // A chord can continue on another staff. Keep the reader's placement across staves
+                      // unless the notes on this staff already share a beam.
+                      const oneStaff: boolean = tuplet.Notes.every(chord => chord.every(note => note.ParentStaff === this.ParentStaff));
+                      const beam: VF.Beam = (tupletStaveNotes[0] as any).beam;
+                      const oneBeam: boolean = beam && tupletStaveNotes.every(note => (note as any).beam === beam);
+                      if (!tuplet.PlacementFromXml && !this.isTabMeasure && (oneStaff || oneBeam) &&
+                          first?.vfStaveNote.hasStem() && first.parentVoiceEntry.StemDirectionXml !== StemDirectionType.None) {
+                          location = first.vfStaveNote.getStemDirection() === VF.Stem.DOWN ? VF.Tuplet.LOCATION_BOTTOM : VF.Tuplet.LOCATION_TOP;
                       } else if (tuplet.tupletLabelNumberPlacement === PlacementEnum.Below) {
                           location = VF.Tuplet.LOCATION_BOTTOM;
                       }

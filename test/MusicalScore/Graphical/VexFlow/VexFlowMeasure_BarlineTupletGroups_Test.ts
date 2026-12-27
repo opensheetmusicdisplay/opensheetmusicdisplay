@@ -93,6 +93,24 @@ describe("Barline and tuplet SVG groups", (): void => {
         expect(numbers[0].getBBox().y).to.equal(numbers[2].getBBox().y);
     });
 
+    it("uses the first non-rest's resolved stem for automatic brackets, unless it has no stem", async (): Promise<void> => {
+        osmd.EngravingRules.TupletNumberLimitConsecutiveRepetitions = false;
+        const quarters: string = triplet(4, "quarter", 'bracket="yes"').replace(/<octave>4/g, "<octave>5");
+        const restFirst: string = quarters.replace(/<pitch>.*?<\/pitch>/, "<rest/>");
+        const stemless: string = quarters.replace(/<\/time-modification>/g, "</time-modification><stem>none</stem>");
+        const above: string = quarters.replace('bracket="yes"', 'bracket="yes" placement="above"');
+        const below: string = quarters.replace('bracket="yes"', 'bracket="yes" placement="below"');
+        await osmd.load(score([quarters + restFirst, above + below, stemless + "<note><rest/><duration>12</duration><type>half</type></note>"]));
+        osmd.render();
+        const numbers: NodeListOf<SVGGraphicsElement> = div.querySelectorAll(".vf-tuplet");
+        expect(numbers.length).to.equal(5);
+        const [automatic, afterRest, top, bottom, withoutStem]: number[] = Array.from(numbers, n => n.getBBox().y);
+        expect(bottom).to.be.greaterThan(top);
+        expect(automatic).to.equal(bottom);
+        expect(afterRest).to.equal(bottom);
+        expect(withoutStem).to.equal(top);
+    });
+
     it("draws tuplets in g.vf-tuplet, a beamed triplet's number as path.vf-tuplet, no group for one without shapes", async (): Promise<void> => {
         await osmd.load(score([
             triplet(2, "eighth", "bracket=\"no\"") + triplet(4, "quarter", "bracket=\"yes\"") + note(6, "quarter"),
