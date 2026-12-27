@@ -2,6 +2,7 @@ import {expect} from "vitest";
 import {TestUtils} from "../../../Util/TestUtils";
 import {OpenSheetMusicDisplay} from "../../../../src/OpenSheetMusicDisplay/OpenSheetMusicDisplay";
 import {InstantaneousTempoExpression} from "../../../../src/MusicalScore/VoiceData/Expressions/InstantaneousTempoExpression";
+import {MultiTempoExpression} from "../../../../src/MusicalScore/VoiceData/Expressions/MultiTempoExpression";
 import {StaffLine} from "../../../../src/MusicalScore/Graphical/StaffLine";
 import {unitInPixels} from "../../../../src/MusicalScore/Graphical/VexFlow/VexFlowMusicSheetDrawer";
 
@@ -231,6 +232,7 @@ describe("Metronome position rendering", (): void => {
 
     it("lifts a rehearsal mark at the same measure start above the mark", async (): Promise<void> => {
         // the mark is raised over the tempo text, to where the rehearsal mark is drawn by default: its box covered the number
+        osmd.EngravingRules.PlaceMetronomeMarkBesideTempoText = false;
         await osmd.load(score(`<direction placement="above"><direction-type><rehearsal>A</rehearsal></direction-type></direction>
             <direction placement="above"><direction-type><words>Allegro</words></direction-type><sound tempo="120"/></direction>` +
             bpm(120) + note("C") + note("D") + note("E") + note("F")));
@@ -253,5 +255,177 @@ describe("Metronome position rendering", (): void => {
         const right: number = div.querySelector("svg").getBoundingClientRect().left +
             (staffLine.PositionAndShape.AbsolutePosition.x + staffLine.PositionAndShape.Size.width) * unitInPixels;
         expect(marks()[0].right).to.be.at.most(right);
+    });
+
+    describe("beside the tempo text", (): void => {
+        const rehearsal: string = '<direction placement="above"><direction-type><rehearsal>A</rehearsal></direction-type></direction>';
+
+        beforeEach((): void => {
+            // a short last system would end before a mark after its text
+            osmd.EngravingRules.StretchLastSystemLine = true;
+        });
+
+        function words(text: string, rest: string = "", offset: number = 0): string {
+            return `<direction placement="above"><direction-type><words>${text}</words></direction-type>${rest}` +
+                `${offset ? `<offset>${offset}</offset>` : ""}</direction>`;
+        }
+
+        /** Words and a metronome mark in one direction, optionally with a <sound tempo>. */
+        function wordsAndMark(text: string, value: number, sound: string = "", attributes: string = ""): string {
+            return words(text, `<direction-type><metronome${attributes}><beat-unit>quarter</beat-unit>` +
+                `<per-minute>${value}</per-minute></metronome></direction-type>${sound}`);
+        }
+
+        const fourNotes: string = note("C") + note("D") + note("E") + note("F");
+
+        function textElement(text: string): SVGTextElement {
+            const element: SVGTextElement = Array.from(div.querySelectorAll<SVGTextElement>("text"))
+                .find((candidate: SVGTextElement): boolean => candidate.textContent.trim() === text);
+            expect(element, `"${text}" is drawn`).to.not.equal(undefined);
+            return element;
+        }
+
+        /** How far the baseline of the mark's number is below that of the text, in SVG units (0 on one line). */
+        function baselineOffset(text: string, markIndex: number = 0): number {
+            const number: SVGTextElement = div.querySelectorAll(".vf-stavetempo")[markIndex].querySelector("text");
+            return Number(number.getAttribute("y")) - Number(textElement(text).getAttribute("y"));
+        }
+
+        function expectAfter(text: string, markIndex: number = 0): void {
+            const gap: number = marks()[markIndex].left - inkBox(textElement(text)).right;
+            expect(gap, `gap after "${text}"`).to.be.within(1, 25);
+            expect(baselineOffset(text, markIndex), `baseline against "${text}"`).to.be.closeTo(0, 0.5);
+        }
+
+        function tempoLabels(): string[] {
+            return osmd.Sheet.SourceMeasures[0].TempoExpressions.map(
+                (expression: MultiTempoExpression): string => expression.InstantaneousTempo.Label);
+        }
+
+        /** The mark is where it is drawn with the rule off, i.e. by itself. */
+        async function expectPlacedByItself(content: string, markIndex: number = 0): Promise<void> {
+            await osmd.load(score(content));
+            osmd.render();
+            const beside: DOMRect = marks()[markIndex];
+            osmd.EngravingRules.PlaceMetronomeMarkBesideTempoText = false;
+            osmd.render();
+            expect(beside.left).to.be.closeTo(marks()[markIndex].left, 0.5);
+            expect(beside.top).to.be.closeTo(marks()[markIndex].top, 0.5);
+        }
+
+        it("places the mark by itself where the tempo text is not drawn", async (): Promise<void> => {
+            osmd.EngravingRules.RenderFirstTempoExpression = false;
+            await expectPlacedByItself(words("Allegro") + bpm(120) + fourNotes);
+        });
+
+        it("draws a mark after tempo text from a separate direction at the same time", async (): Promise<void> => {
+            for (const content of [words("Allegro") + bpm(120), bpm(120) + words("Allegro")]) {
+                await osmd.load(score(content + fourNotes));
+                osmd.render();
+                expectAfter("Allegro");
+            }
+        });
+
+        it("draws a mark after a long tempo text", async (): Promise<void> => {
+            await osmd.load(score(words("Allegro moderato ma non troppo") + bpm(120) + fourNotes));
+            osmd.render();
+            expectAfter("Allegro moderato ma non troppo");
+        });
+
+        it("places the mark by itself over a text of two lines", async (): Promise<void> => {
+            // the <sound tempo> makes the two lines a tempo text
+            await expectPlacedByItself(words("Allegro\nassai", '<sound tempo="120"/>') + bpm(120) + fourNotes);
+        });
+
+        it("places the mark by itself over a text with a dashed line", async (): Promise<void> => {
+            const dashes: (type: string) => string = (type: string): string =>
+                `<direction placement="above"><direction-type><dashes type="${type}"/></direction-type></direction>`;
+            await osmd.load(score(words("rit.") + bpm(120) + fourNotes));
+            osmd.render();
+            expectAfter("rit."); // without the line, there is room
+            await expectPlacedByItself(words("rit.", '<direction-type><dashes type="start"/></direction-type>') + bpm(120) +
+                fourNotes + dashes("stop"));
+        });
+
+        it("places the mark by itself where the dashed line of another tempo text would cross it", async (): Promise<void> => {
+            const dashes: (type: string) => string = (type: string): string =>
+                `<direction-type><dashes type="${type}"/></direction-type>`;
+            const high: string = note("B").replace("<octave>4", "<octave>5");
+            await expectPlacedByItself(words("rit.", dashes("start")) + high + wordsAndMark("Andante", 76) +
+                note("C") + note("C") + note("C") + `<direction placement="above">${dashes("stop")}</direction>`);
+        });
+
+        it("draws a mark after the text above a dashed line below the staff", async (): Promise<void> => {
+            const below: (contents: string) => string = (contents: string): string =>
+                `<direction placement="below"><direction-type>${contents}</direction-type></direction>`;
+            await osmd.load(score(below("<words>cresc.</words>").replace("</direction>",
+                '<direction-type><dashes type="start"/></direction-type></direction>') + words("Allegro") + bpm(120) +
+                fourNotes + below('<dashes type="stop"/>')));
+            osmd.render();
+            expectAfter("Allegro");
+        });
+
+        it("places the mark by itself where the tempo text is only a space", async (): Promise<void> => {
+            await expectPlacedByItself(words("&#160;", '<sound tempo="100"/>') + bpm(100) + fourNotes);
+        });
+
+        it("leaves the mark over the text, and a mood word a mood, when the rule is off", async (): Promise<void> => {
+            osmd.EngravingRules.PlaceMetronomeMarkBesideTempoText = false;
+            await osmd.load(score(words("Allegro") + bpm(120) + fourNotes));
+            osmd.render();
+            expect(marks()[0].bottom).to.be.at.most(inkBox(textElement("Allegro")).top);
+            await osmd.load(score(wordsAndMark("Dolce", 76) + fourNotes));
+            osmd.render();
+            expect(tempoLabels()).to.not.include("Dolce");
+            textElement("Dolce");
+        });
+
+        it("places the mark by itself where it would leave the staffline", async (): Promise<void> => {
+            div.style.width = "400px";
+            const marking: string = words("Allegro moderato") + bpm(120);
+            await osmd.load(score(marking + fourNotes));
+            osmd.render();
+            expectAfter("Allegro moderato"); // at the start of the measure, there is room
+            await expectPlacedByItself(note("C") + note("D") + note("E") + marking + note("F"));
+        });
+
+        it("places the mark by itself where it would run into high notes", async (): Promise<void> => {
+            const eighth: string = note("C", 1, "eighth");
+            const content: (following: string) => string = (following: string): string =>
+                "<attributes><divisions>2</divisions></attributes>" + words("Allegro") + bpm(120) + eighth + following.repeat(7);
+            await osmd.load(score(content(eighth)));
+            osmd.render();
+            expectAfter("Allegro");
+            await expectPlacedByItself(content(eighth.replace("<octave>4", "<octave>6")));
+        });
+
+        it("places the mark by itself where another tempo text is in the way", async (): Promise<void> => {
+            // eighth notes, two divisions to the quarter note
+            const eighth: string = note("C", 1, "eighth");
+            const content: (next: string) => string = (next: string): string =>
+                "<attributes><divisions>2</divisions></attributes>" + words("Allegro") + bpm(120) + eighth + next + eighth.repeat(7);
+            await osmd.load(score(content("")));
+            osmd.render();
+            expectAfter("Allegro");
+            await expectPlacedByItself(content(words("Presto")));
+        });
+
+        it("draws only the first of two marks at one time after the text", async (): Promise<void> => {
+            await osmd.load(score(words("Allegro") + bpm(120) + bpm(60, "half") + fourNotes));
+            osmd.render();
+            expect(marks().length).to.equal(2);
+            expectAfter("Allegro");
+            expect(separate(marks()[0], marks()[1])).to.equal(true);
+            expect(separate(marks()[1], inkBox(textElement("Allegro")))).to.equal(true);
+        });
+
+        it("lifts a rehearsal mark above the text and the mark beside it", async (): Promise<void> => {
+            await osmd.load(score(rehearsal + words("Allegro") + bpm(120) + fourNotes));
+            osmd.render();
+            expectAfter("Allegro");
+            const box: DOMRect = inkBox(div.querySelector<SVGGraphicsElement>(".vf-stavesection"));
+            expect(separate(box, marks()[0])).to.equal(true);
+            expect(box.bottom).to.be.at.most(inkBox(textElement("Allegro")).top);
+        });
     });
 });

@@ -689,6 +689,9 @@ export class EngravingRules {
      *  of the file, e.g. "più f" or "p dolce" (see MusicSheetCalculator.placeWordsBesideSameTimeDynamic()). Otherwise the
      *  words are placed under (over) the dynamic. Default true. */
     public PlaceWordsBesideSameTimeDynamic: boolean;
+    /** Whether a metronome mark is drawn on the line of the tempo text at the same time, after it, e.g. "Allegro ♩ = 120",
+     *  where there is room. Otherwise it is placed by itself, over the text where they overlap. Default true. */
+    public PlaceMetronomeMarkBesideTempoText: boolean;
     /** Skip a dynamic marking that repeats the currently active one, i.e. has the same text (e.g. a second p in a row). Default false. */
     public IgnoreRepeatedDynamics: boolean;
     public ExpressionsUseXMLColor: boolean;
@@ -1100,6 +1103,7 @@ export class EngravingRules {
         this.DynamicExpressionMaxDistance = 2;
         this.DynamicExpressionSpacer = 0.5;
         this.PlaceWordsBesideSameTimeDynamic = true;
+        this.PlaceMetronomeMarkBesideTempoText = true;
         this.IgnoreRepeatedDynamics = false;
         this.ExpressionsUseXMLColor = true;
 

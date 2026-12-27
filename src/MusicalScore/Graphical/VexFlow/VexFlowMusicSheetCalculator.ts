@@ -28,6 +28,10 @@ import { Articulation } from "../../VoiceData/Articulation";
 import { Tuplet } from "../../VoiceData/Tuplet";
 import { IVerticalMeasureFormat, VexFlowMeasure } from "./VexFlowMeasure";
 import { VexFlowTextMeasurer } from "./VexFlowTextMeasurer";
+import { AbstractGraphicalExpression } from "../AbstractGraphicalExpression";
+import { AbstractTempoExpression } from "../../VoiceData/Expressions/AbstractTempoExpression";
+import { GraphicalLabel } from "../GraphicalLabel";
+import { Dashes } from "../../VoiceData/Expressions/ContinuousExpressions/Dashes";
 import Vex from "vexflow";
 import VF = Vex.Flow;
 import { log } from "../../../Common/Logging";
@@ -1644,6 +1648,79 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     this.metronomePlacements.push({measure, expression, mark, bounds, yShift: (yShift + offset) * unitInPixels});
   }
 
+  /**
+   * Moves a metronome mark onto the baseline of the tempo text at the same time, after the text. It stays where it is
+   * without such a text, or where it would leave the staffline or run into the notes or another tempo marking there.
+   * @param occupied the places of the tempo texts and marks of the staffline
+   */
+  private placeMetronomeMarkBesideTempoText(placement: IMetronomePlacement, occupied: IMetronomeBounds[]): void {
+    const staffLine: StaffLine = placement.measure.ParentStaffLine;
+    const time: Fraction = placement.expression.ParentMultiTempoExpression.AbsoluteTimestamp;
+    const graphicalTempo: GraphicalInstantaneousTempoExpression = staffLine.AbstractExpressions.find(
+      (expression: AbstractGraphicalExpression): boolean => {
+        if (!(expression instanceof GraphicalInstantaneousTempoExpression) || !expression.GraphicalLabel.Label.text.trim()) {
+          return false; // none, or only spaces, which the drawer leaves out
+        }
+        const source: AbstractTempoExpression = expression.SourceExpression as AbstractTempoExpression;
+        // the drawer leaves out this one
+        if (!this.rules.RenderFirstTempoExpression && source.parentMeasure?.MeasureNumber <= 1) {
+          return false;
+        }
+        return source.Placement === PlacementEnum.Above && !!source.ParentMultiTempoExpression?.AbsoluteTimestamp.Equals(time);
+      }) as GraphicalInstantaneousTempoExpression;
+    const text: GraphicalLabel = graphicalTempo?.GraphicalLabel;
+    if (!text || text.TextLines?.length > 1) {
+      return;
+    }
+    const box: BoundingBox = text.PositionAndShape;
+    const stave: VF.Stave = placement.measure.getVFStave();
+    const mark: VF.StaveTempo = placement.mark;
+    const wordSpace: number = text.Label.fontHeight * 0.4;
+    const markLeft: number = (box.RelativePosition.x + box.BorderRight + wordSpace) * unitInPixels;
+    const textBaseline: number = (box.RelativePosition.y + MusicSheetCalculator.labelBaselineOffset(text)) * unitInPixels;
+    const markBaseline: number = stave.getYForTopText(1) - stave.getYForLine(0) + placement.yShift;
+    const moveX: number = markLeft - placement.bounds.left;
+    const moveY: number = textBaseline - markBaseline;
+    const bounds: IMetronomeBounds = {
+      left: placement.bounds.left + moveX, right: placement.bounds.right + moveX,
+      top: placement.bounds.top + moveY, bottom: placement.bounds.bottom + moveY
+    };
+    // The dashed lines after tempo texts (e.g. "rit. - - -"), also after this one, are only drawn later, so not in the skyline
+    //   yet, unlike those after words and dynamics.
+    const dashedLines: IMetronomeBounds[] = [];
+    for (const expression of staffLine.AbstractExpressions) {
+      if (!(expression instanceof GraphicalInstantaneousTempoExpression)) {
+        continue;
+      }
+      const dashes: Dashes = expression.SourceExpression.Dashes;
+      const end: number = dashes && this.getDashesEndXInStaffLine(dashes, staffLine);
+      if (end !== undefined) {
+        const label: BoundingBox = expression.Label.PositionAndShape;
+        dashedLines.push({
+          left: (label.RelativePosition.x + label.BorderRight) * unitInPixels, right: end * unitInPixels,
+          top: (label.RelativePosition.y + label.BorderTop) * unitInPixels,
+          bottom: (label.RelativePosition.y + label.BorderBottom) * unitInPixels
+        });
+      }
+    }
+    const inTheWay: boolean = occupied.concat(dashedLines).some((other: IMetronomeBounds): boolean =>
+      bounds.left < other.right && bounds.right > other.left && bounds.bottom > other.top && bounds.top < other.bottom);
+    if (inTheWay || bounds.right > staffLine.PositionAndShape.Size.width * unitInPixels) {
+      return;
+    }
+    // The skyline up to the text's margin is the text's own, which reaches further the longer the text is, and what is
+    //   under it is below the text, which was placed above it.
+    const clearLeft: number = Math.max(bounds.left / unitInPixels, box.RelativePosition.x + box.BorderMarginRight);
+    const right: number = bounds.right / unitInPixels;
+    if (clearLeft < right &&
+      staffLine.SkyBottomLineCalculator.getSkyLineMinInRange(clearLeft, right) * unitInPixels < bounds.bottom) {
+      return;
+    }
+    mark.setShiftX((mark as any).shift_x + moveX);
+    placement.yShift += moveY;
+    Object.assign(placement.bounds, bounds);
+  }
+
   protected layoutMetronomeMarks(): void {
     const occupiedByStaffLine: Map<StaffLine, IMetronomeBounds[]> = new Map<StaffLine, IMetronomeBounds[]>();
     const padding: number = this.rules.TempoYSpacing * unitInPixels;
@@ -1669,6 +1746,9 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         occupiedByStaffLine.set(staffLine, occupied);
       }
       const bounds: IMetronomeBounds = placement.bounds;
+      if (this.rules.PlaceMetronomeMarkBesideTempoText) {
+        this.placeMetronomeMarkBesideTempoText(placement, occupied);
+      }
       let offset: number = 0;
       // Moving only upwards allows one bottom-to-top pass, including earlier marks.
       // Only an actual overlap moves the mark; the padding applies to the resolved position.
