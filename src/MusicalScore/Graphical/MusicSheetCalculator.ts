@@ -3693,33 +3693,7 @@ export abstract class MusicSheetCalculator {
         if (ties.length === 1) {
             const tie: Tie = ties[0];
             if (tie.TieDirection === PlacementEnum.NotYetDefined) {
-                const note: Note = tie.Notes[0];
-                const voiceEntry: VoiceEntry = note.ParentVoiceEntry;
-                const voiceId: number = voiceEntry.ParentVoice.VoiceId;
-                const hasStem: boolean = note.TypeLength?.RealValue < 1 && voiceEntry.StemDirectionXml !== StemDirectionType.None;
-                // Where another voice is drawn in the measure on the staff, i.e. the same scope as for the stems
-                //   (calculateStemDirectionFromVoices()) and slurs (GraphicalSlur.calculatePlacement()):
-                const otherVoicePresent: boolean = this.otherVoicePresentInMeasure(voiceEntry, true);
-                // put ties of second voices (e.g. 2 for right hand, 6 left hand) below by default
-                //   TODO could be more precise but also more complex by checking lower notes, other notes, etc.
-                //   Not where the voice is alone in the measure, e.g. a left hand numbered 6, or voice 2 in a measure without
-                //   voice 1: there its ties curve away from the stem like those of any single voice (left to Vexflow),
-                //   not below the stem of a stem-down note. Nor where the voice is laid out without the voice above it, which
-                //   is hidden (see isLeftOutOfLayout()).
-                if ((voiceId === 2 || voiceId === 6) && otherVoicePresent && !this.leftOutVoicePresentInMeasure(voiceEntry)) {
-                    tie.TieDirection = PlacementEnum.Below;
-                } else if (hasStem && otherVoicePresent) {
-                    // Where two parts share a staff, a tie curves on its stem side, away from the other part: upwards in
-                    //   the upper part, downwards in the lower (#1141). Left to Vexflow, it curved away from the stem, i.e.
-                    //   a tie of a stem-up note in the upper part curved down into the other part, e.g. Schumann's
-                    //   Träumerei m.12, where it then read as a tie between the other part's notes. (A note without a stem,
-                    //   e.g. a whole note, has no stem side: Vexflow still decides.)
-                    if (voiceEntry.StemDirection === StemDirectionType.Up) {
-                        tie.TieDirection = PlacementEnum.Above;
-                    } else if (voiceEntry.StemDirection === StemDirectionType.Down) {
-                        tie.TieDirection = PlacementEnum.Below;
-                    }
-                }
+                tie.TieDirection = this.getSingleTieDirection(tie.Notes[0]);
             }
         }
         if (ties.length > 1) {
@@ -3740,6 +3714,37 @@ export abstract class MusicSheetCalculator {
                 }
             }
         }
+    }
+
+    /** The direction of the only tie starting on a staff entry, PlacementEnum.NotYetDefined to let Vexflow choose. */
+    private getSingleTieDirection(note: Note): PlacementEnum {
+        const voiceEntry: VoiceEntry = note.ParentVoiceEntry;
+        const voiceId: number = voiceEntry.ParentVoice.VoiceId;
+        const hasStem: boolean = note.TypeLength?.RealValue < 1 && voiceEntry.StemDirectionXml !== StemDirectionType.None;
+        // Where another voice is drawn in the measure on the staff, i.e. the same scope as for the stems
+        //   (calculateStemDirectionFromVoices()) and slurs (GraphicalSlur.calculatePlacement()):
+        const otherVoicePresent: boolean = this.otherVoicePresentInMeasure(voiceEntry, true);
+        // put ties of second voices (e.g. 2 for right hand, 6 left hand) below by default
+        //   TODO could be more precise but also more complex by checking lower notes, other notes, etc.
+        //   Not where the voice is alone in the measure, e.g. a left hand numbered 6, or voice 2 in a measure without
+        //   voice 1: there its ties curve away from the stem like those of any single voice (left to Vexflow),
+        //   not below the stem of a stem-down note. Nor where the voice is laid out without the voice above it, which
+        //   is hidden (see isLeftOutOfLayout()).
+        if ((voiceId === 2 || voiceId === 6) && otherVoicePresent && !this.leftOutVoicePresentInMeasure(voiceEntry)) {
+            return PlacementEnum.Below;
+        } else if (hasStem && otherVoicePresent) {
+            // Where two parts share a staff, a tie curves on its stem side, away from the other part: upwards in
+            //   the upper part, downwards in the lower (#1141). Left to Vexflow, it curved away from the stem, i.e.
+            //   a tie of a stem-up note in the upper part curved down into the other part, e.g. Schumann's
+            //   Träumerei m.12, where it then read as a tie between the other part's notes. (A note without a stem,
+            //   e.g. a whole note, has no stem side: Vexflow still decides.)
+            if (voiceEntry.StemDirection === StemDirectionType.Up) {
+                return PlacementEnum.Above;
+            } else if (voiceEntry.StemDirection === StemDirectionType.Down) {
+                return PlacementEnum.Below;
+            }
+        }
+        return PlacementEnum.NotYetDefined;
     }
 
     private createAccidentalCalculators(): AccidentalCalculator[] {
