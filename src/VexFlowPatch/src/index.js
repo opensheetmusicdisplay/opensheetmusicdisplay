@@ -39,6 +39,7 @@ import { Stem } from './stem';
 import { TabTie } from './tabtie';
 import { Clef } from './clef';
 import { Dot } from './dot';
+import { NoteheadParentheses } from './noteheadparentheses'; // VexFlowPatch
 import { Modifier } from './modifier';
 import { TabSlide } from './tabslide';
 import { Tuplet } from './tuplet';
@@ -111,6 +112,7 @@ Vex.Flow.Stem = Stem;
 Vex.Flow.TabTie = TabTie;
 Vex.Flow.Clef = Clef;
 Vex.Flow.Dot = Dot;
+Vex.Flow.NoteheadParentheses = NoteheadParentheses; // VexFlowPatch
 Vex.Flow.Modifier = Modifier;
 Vex.Flow.TabSlide = TabSlide;
 Vex.Flow.Tuplet = Tuplet;

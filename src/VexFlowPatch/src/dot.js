@@ -13,6 +13,7 @@ export class Dot extends Modifier {
   static format(dots, state) {
     const right_shift = state.right_shift;
     const dot_spacing = 1;
+    const parenthesesShift = state.parentheses_right_width || 0; // VexFlowPatch: see NoteheadParentheses.format()
 
     if (!dots || dots.length === 0) return false;
 
@@ -53,7 +54,7 @@ export class Dot extends Modifier {
 
       // Reset the position of the dot every line.
       if (line !== last_line || note !== last_note) {
-        dot_shift = max_shift_map[note_id];
+        dot_shift = max_shift_map[note_id] + parenthesesShift; // VexFlowPatch: outside notehead parentheses
       }
 
       if (!note.isRest() && line !== last_line) {
@@ -90,7 +91,7 @@ export class Dot extends Modifier {
     }
 
     // Update state.
-    state.right_shift += x_width;
+    state.right_shift += x_width - parenthesesShift; // VexFlowPatch: the parentheses' width is already in right_shift
     return true;
   }
 

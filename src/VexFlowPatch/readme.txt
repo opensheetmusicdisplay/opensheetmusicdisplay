@@ -36,6 +36,9 @@ fix beam not covering last note's stem: fix end X position to use Stem.WIDTH ins
 clef.js (merged vexflow 4):
 open group to get SVG group+class for clef
 
+dot.js, modifiercontext.js (custom addition):
+format NoteheadParentheses before the dots and accidentals, and place the dots outside them
+
 font/vexflow_font.js (merged vexflow 4):
 add glyphs for whole and half rests with ledger lines (#1142)
   note that custom_glyphs.js is not used in the build, so it's unnecessary to modify it.
@@ -58,6 +61,9 @@ gracenotegroup.js (custom addition, needs check if necessary in vexflow 4):
 check for gracenotegroup.spacing set, to allow e.g. spacing = 0 by default.
 (with previous default 4, spacing is way too large unnecessarily, in most cases)
 
+index.js (custom addition):
+export NoteheadParentheses
+
 keysignature.js (merged vexflow 4):
 open group to get SVG group+class for key signature
 
@@ -66,6 +72,9 @@ Fix end_x ("right") position not adding padding / subtracting length for wide en
 
 notehead.js (custom addition):
 add stem_up_y_shift and stem_down_y_shift to shift notehead (independent of stem length)
+
+noteheadparentheses.js (new file, vexflow 4 has a Parenthesis modifier):
+parentheses around noteheads (<notehead parentheses="yes">), one pair around marked chord notes next to each other
 
 ornament.js (custom addition):
 respect Modifier.Position.BELOW in draw() (placement="below" in MusicXML)
