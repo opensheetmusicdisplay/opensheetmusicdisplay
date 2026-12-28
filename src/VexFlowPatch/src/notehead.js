@@ -25,8 +25,7 @@ function L(...args) { if (NoteHead.DEBUG) Vex.L('Vex.Flow.NoteHead', args); }
 // * `x`: the x coordinate to draw at
 // * `y`: the y coordinate to draw at
 // * `stem_direction`: the direction of the stem
-function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace) {
-  const width = Flow.SLASH_NOTEHEAD_WIDTH;
+function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace, width) {
   ctx.save();
   ctx.setLineWidth(Flow.STEM_WIDTH);
 
@@ -243,8 +242,10 @@ export class NoteHead extends Note {
     }
 
     if (this.note_type === 's') {
-      const staveSpace = this.stave.getSpacingBetweenLines();
-      drawSlashNoteHead(ctx, this.duration, head_x, y, stem_direction, staveSpace);
+      // VexFlowPatch: grace and cue notes have smaller slashes
+      const scale = glyph_font_scale / Flow.DEFAULT_NOTATION_FONT_SCALE;
+      const staveSpace = this.stave.getSpacingBetweenLines() * scale;
+      drawSlashNoteHead(ctx, this.duration, head_x, y, stem_direction, staveSpace, Flow.SLASH_NOTEHEAD_WIDTH * scale);
     } else {
       // Don't pass a 6th argument here: it is Glyph.renderGlyph's `nocache` flag, and a truthy
       // value disables the glyph outline cache and deletes the shared cached_outline, so the

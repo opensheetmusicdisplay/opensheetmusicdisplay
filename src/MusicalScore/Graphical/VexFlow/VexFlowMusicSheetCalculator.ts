@@ -661,6 +661,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       }
       // all voices that belong to one stave are collectively added to create a common context in VexFlow.
       formatter.joinVoices(voices);
+      VexFlowSlashes.makeRoomForBeatRepeats(measure as VexFlowMeasure);
     }
 
     const slashesWidth: number = VexFlowSlashes.minimumWidth(measures);

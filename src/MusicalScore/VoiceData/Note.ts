@@ -252,9 +252,16 @@ export class Note {
     /** Whether the note stands in a part of the measure notated in slashes (see [[SlashRegion]]). PrintObject is false then. */
     public IsInSlashes: boolean = false;
     /** Whether slashes are drawn instead of the note. Then what belongs to the note isn't drawn either, e.g. its slurs and
-     *  fingerings, and it doesn't alter the notes after it. (Not with EngravingRules.RenderHiddenNotes, which draws both.) */
+     *  fingerings. (Not with EngravingRules.RenderHiddenNotes, which draws both.) */
     public get ReplacedBySlash(): boolean {
         return this.IsInSlashes && !this.isVisible();
+    }
+    /** Whether only the rhythm of the note is notated (`<slash use-stems="yes">`): it's drawn as a slash on the middle line,
+     *  a chord as one slash. The note keeps its pitch, e.g. for playback. */
+    public IsRhythmSlash: boolean = false;
+    /** Whether slashes hide the pitch of the note: then it shows no accidental, and doesn't alter the notes after it. */
+    public get HasPitchHiddenBySlashes(): boolean {
+        return this.IsRhythmSlash || this.ReplacedBySlash;
     }
     /** Whether the note is drawn: it's not hidden (PrintObject), or EngravingRules.RenderHiddenNotes draws hidden notes too,
      *  and its voice isn't hidden in its shown instrument (Voice.isHiddenInShownInstrument(), not drawn with RenderHiddenNotes

@@ -217,6 +217,15 @@ export class VexFlowConverter {
         return [fund + "n/" + octave + noteheadCode, acc, clef];
     }
 
+    /** The pitch on the middle line of a staff with five lines in a clef, as VexFlow draws the clef. */
+    public static middleLinePitch(clef: ClefInstruction): Pitch {
+        const steps: NoteEnum[] = [NoteEnum.C, NoteEnum.D, NoteEnum.E, NoteEnum.F, NoteEnum.G, NoteEnum.A, NoteEnum.B];
+        // VexFlow shifts the notes up by this many lines from where they are in treble clef, which has B4 on the middle line
+        const lineShift: number = (VF as any).clefProperties(VexFlowConverter.Clef(clef).type).line_shift;
+        const step: number = 4 * 7 + 6 - lineShift * 2; // lines and spaces above C0
+        return new Pitch(steps[step % 7], Math.floor(step / 7) - Pitch.OctaveXmlDifference + clef.OctaveOffset, AccidentalEnum.NONE);
+    }
+
     public static restToNotePitch(pitch: Pitch, clefType: ClefEnum): Pitch {
         let octave: number = pitch.Octave;
         // offsets see pitch()

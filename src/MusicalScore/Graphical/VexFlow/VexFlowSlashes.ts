@@ -1,7 +1,7 @@
 import Vex from "vexflow";
 import VF = Vex.Flow;
 import {Fraction} from "../../../Common/DataObjects/Fraction";
-import {SlashRegion} from "../../VoiceData/SlashRegion";
+import {IBeatRepeat, SlashRegion} from "../../VoiceData/SlashRegion";
 import {SourceMeasure} from "../../VoiceData/SourceMeasure";
 import {GraphicalMeasure} from "../GraphicalMeasure";
 import {GraphicalStaffEntry} from "../GraphicalStaffEntry";
@@ -24,7 +24,8 @@ interface IMove {
     scale: number;
 }
 
-/** Draws the slashes of a measure that is notated in slashes, or of the parts of it that are (see [[SlashRegion]]). */
+/** Draws the slashes of a measure that is notated in slashes, or of the parts of it that are, and the signs
+ *  for repeated beats (see [[SlashRegion]]). */
 export class VexFlowSlashes {
     /** The room for a slash in units, so that the slashes of a measure without notes keep apart. */
     private static readonly MIN_SPACING: number = 3;
@@ -32,11 +33,16 @@ export class VexFlowSlashes {
     private static readonly SLANT: number = 1.1;
     private static readonly THICKNESS: number = 0.65;
     private static readonly WIDTH: number = VexFlowSlashes.SLANT + VexFlowSlashes.THICKNESS;
-    /** The least distance from a slash to what follows it, in staff spaces. */
+    /** The least distance from a slash or a sign for a repeated beat to what follows it, in staff spaces. */
     private static readonly MARGIN: number = 0.5;
+    /** The distance between the slashes of a sign for a repeated beat, in staff spaces. */
+    private static readonly BEAT_REPEAT_GAP: number = 0.9;
+    /** The radius of the dots of such a sign, and how far their centers are inside its edges, in staff spaces. */
+    private static readonly DOT_RADIUS: number = 0.22;
+    private static readonly DOT_INSET: number = 0.15;
     /** The scale of the width of a slash where the notes around it leave no room at all. */
     private static readonly SCALE_WITHOUT_ROOM: number = 0.2;
-    /** The room for the notehead before a slash, in staff spaces. */
+    /** The room for the notehead before a slash or such a sign, in staff spaces. */
     private static readonly NOTEHEAD_ROOM: number = 1.5;
 
     /** The width a vertical measure needs for the slashes of its staves, 0 without slashes. The notes of other staves can be fewer. */
@@ -46,12 +52,49 @@ export class VexFlowSlashes {
             const sourceMeasure: SourceMeasure = measure.parentSourceMeasure;
             let widthOfAll: number = 0; // for short regions next to each other
             for (const region of VexFlowSlashes.regionsOf(measure)) {
-                width = Math.max(width, VexFlowSlashes.MIN_SPACING * sourceMeasure.Duration.RealValue / VexFlowSlashes.timeApart(measure, region));
-                widthOfAll += VexFlowSlashes.MIN_SPACING * region.Times.length;
+                const extraWidth: number = ((region.beatRepeat?.slashes ?? 1) - 1) * VexFlowSlashes.BEAT_REPEAT_GAP;
+                const spacing: number = VexFlowSlashes.MIN_SPACING + extraWidth;
+                width = Math.max(width, spacing * sourceMeasure.Duration.RealValue / VexFlowSlashes.timeApart(measure, region));
+                widthOfAll += spacing * region.Times.length;
             }
             width = Math.max(width, widthOfAll);
         }
         return width;
+    }
+
+    /** Makes the notes on repeated beats, which aren't drawn, as wide as the signs over them, if the staff has other notes after one
+     *  of them in the measure. Otherwise the signs can stand over the notes of other staves. Comes before the formatting of the voices. */
+    public static makeRoomForBeatRepeats(measure: VexFlowMeasure): void {
+        const regions: SlashRegion[] = VexFlowSlashes.regionsOf(measure).filter(region => region.beatRepeat);
+        if (regions.length === 0) {
+            return;
+        }
+        const staffIndex: number = measure.ParentStaff.idInMusicSheet;
+        const lastDrawn: GraphicalStaffEntry = measure.staffEntries.filter(entry => entry.graphicalVoiceEntries.length > 0 &&
+            !measure.parentSourceMeasure.isInSlashes(staffIndex, entry.relInMeasureTimestamp)).pop();
+        if (!lastDrawn || !regions.some(region => region.start.lt(lastDrawn.relInMeasureTimestamp))) {
+            return;
+        }
+        const signs: {time: number, width: number}[] = regions
+            .flatMap(region => region.Times.map(time => ({time, width: VexFlowSlashes.widthOf(measure, region.beatRepeat)})));
+        const drawnNotes: Set<any> = new Set<any>(measure.staffEntries.flatMap(entry => entry.graphicalVoiceEntries as VexFlowVoiceEntry[])
+            .filter(voiceEntry => !voiceEntry.notes[0]?.sourceNote.ReplacedBySlash).map(voiceEntry => voiceEntry.vfStaveNote)); // <except-voice>
+        for (const voice of Object.values(measure.vfVoices)) {
+            let start: number = 0;
+            for (const note of voice.getTickables() as any[]) {
+                const end: number = start + note.getTicks().value() / VF.RESOLUTION;
+                const width: number = signs.filter(({time}) => time >= start - Fraction.FloatInaccuracyTolerance &&
+                    time < end - Fraction.FloatInaccuracyTolerance).reduce((sum, sign) => sum + sign.width, 0);
+                if (width > 0 && !drawnNotes.has(note)) {
+                    if (note instanceof VF.StaveNote) {
+                        (note as any).paddingRight = width; // (doesn't move the staff entry, e.g. its chord symbol)
+                    } else {
+                        note.setExtraRightPx(width); // a ghost note in place of a <forward>
+                    }
+                }
+                start = end;
+            }
+        }
     }
 
     /** The time from the slashes of a region to the next slash or note, which needs the room for a slash. The whole measure
@@ -142,13 +185,22 @@ export class VexFlowSlashes {
         const stave: VF.Stave = measure.getVFStave();
         const spacing: number = stave.getSpacingBetweenLines();
         const middleY: number = stave.getYForLine((stave.getNumLines() - 1) / 2);
+        const places: Map<number, ISlashPlace> = VexFlowSlashes.placesOfSlashes(measure, VexFlowSlashes.placesOfTimes(measure));
         const group: SVGGElement = ctx.openGroup() as SVGGElement;
         group?.classList?.add("vf-slashes"); // undefined with the canvas backend
         ctx.save();
         // like the noteheads the slashes stand for
         ctx.setFillStyle(measure.rules.DefaultColorNotehead || measure.rules.DefaultColorMusic || "#000000");
-        VexFlowSlashes.placesOfSlashes(measure, VexFlowSlashes.placesOfTimes(measure))
-            .forEach(({x, scale}) => VexFlowSlashes.drawSlash(ctx, x, middleY, spacing, scale));
+        for (const region of VexFlowSlashes.regionsOf(measure)) {
+            for (const time of region.Times) {
+                const {x, scale}: ISlashPlace = places.get(time);
+                if (region.beatRepeat) {
+                    VexFlowSlashes.drawBeatRepeat(ctx, x, middleY, spacing, scale, region.beatRepeat);
+                } else {
+                    VexFlowSlashes.drawSlash(ctx, x, middleY, spacing, scale);
+                }
+            }
+        }
         ctx.restore();
         ctx.closeGroup();
     }
@@ -157,16 +209,18 @@ export class VexFlowSlashes {
         return VexFlowSlashes.WIDTH * measure.getVFStave().getSpacingBetweenLines();
     }
 
-    /** The width of a slash with the distance to what follows it. */
-    private static widthOf(measure: VexFlowMeasure): number {
-        return VexFlowSlashes.slashWidth(measure) + VexFlowSlashes.MARGIN * measure.getVFStave().getSpacingBetweenLines();
+    /** The width of a slash or a sign for a repeated beat, with the distance to what follows it. */
+    private static widthOf(measure: VexFlowMeasure, sign: IBeatRepeat): number {
+        const spacing: number = measure.getVFStave().getSpacingBetweenLines();
+        return VexFlowSlashes.slashWidth(measure) + (((sign?.slashes ?? 1) - 1) * VexFlowSlashes.BEAT_REPEAT_GAP + VexFlowSlashes.MARGIN) * spacing;
     }
 
-    /** The x positions of the left edges of the slashes in the measure by time: on their times, but moved if they are too close,
-     *  so that they keep apart, and between the note before them (or the start of the measure) and the note or barline after them. */
+    /** The x positions of the left edges of the slashes and signs for repeated beats in the measure by time: on their times, but moved
+     *  if they are too close, so that they keep apart, and between the note before them (or the start of the measure) and the note
+     *  or barline after them. */
     private static placesOfSlashes(measure: VexFlowMeasure, places: [number, number][]): Map<number, ISlashPlace> {
         const slashes: {time: number, width: number, left: number, right: number}[] = VexFlowSlashes.regionsOf(measure).flatMap(region => {
-            const width: number = VexFlowSlashes.widthOf(measure);
+            const width: number = VexFlowSlashes.widthOf(measure, region.beatRepeat);
             const [left, right]: [number, number] = VexFlowSlashes.roomFor(measure, places, region);
             return region.Times.map(time => ({time, width, left, right}));
         });
@@ -253,6 +307,26 @@ export class VexFlowSlashes {
         ctx.lineTo(x + thickness + slant, middleY - spacing);
         ctx.lineTo(x + slant, middleY - spacing);
         ctx.closePath();
+        ctx.fill();
+    }
+
+    /** Draws the slashes for a repeated beat, with a dot at the upper left and one at the lower right for mixed rhythms. */
+    private static drawBeatRepeat(ctx: Vex.IRenderContext, x: number, middleY: number, spacing: number, scale: number, sign: IBeatRepeat): void {
+        const gap: number = VexFlowSlashes.BEAT_REPEAT_GAP * spacing * scale;
+        for (let i: number = 0; i < sign.slashes; i++) {
+            VexFlowSlashes.drawSlash(ctx, x + i * gap, middleY, spacing, scale);
+        }
+        if (sign.dots) {
+            const right: number = x + (sign.slashes - 1) * gap + VexFlowSlashes.WIDTH * spacing * scale;
+            const inset: number = VexFlowSlashes.DOT_INSET * spacing * scale;
+            VexFlowSlashes.drawDot(ctx, x + inset, middleY - spacing / 2, spacing * scale);
+            VexFlowSlashes.drawDot(ctx, right - inset, middleY + spacing / 2, spacing * scale);
+        }
+    }
+
+    private static drawDot(ctx: Vex.IRenderContext, x: number, y: number, spacing: number): void {
+        ctx.beginPath();
+        ctx.arc(x, y, spacing * VexFlowSlashes.DOT_RADIUS, 0, Math.PI * 2, false);
         ctx.fill();
     }
 }

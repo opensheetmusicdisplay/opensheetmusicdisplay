@@ -66,6 +66,7 @@ Fix end_x ("right") position not adding padding / subtracting length for wide en
 
 notehead.js (custom addition):
 add stem_up_y_shift and stem_down_y_shift to shift notehead (independent of stem length)
+scale slash noteheads with glyph_font_scale, e.g. for grace notes (see tables.js)
 
 ornament.js (custom addition):
 respect Modifier.Position.BELOW in draw() (placement="below" in MusicXML)
@@ -189,6 +190,7 @@ openGroup(cls, id, { strokeStyle: true }): the group gets the style of the lines
 
 tables.js (custom addition):
 add inverted triangle notehead ('TI')
+scale the width of slash noteheads
 use scale parameter for x tabnote, offer alternative x note glyph option
 
 tabnote.js (merged Vexflow 3.x):

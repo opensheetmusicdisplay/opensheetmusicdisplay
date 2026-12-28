@@ -28,6 +28,11 @@ const Flow = {
   IsKerned: true,
 };
 
+// VexFlowPatch: the width of a slash notehead with the scale of its note, e.g. a grace note
+function slashNoteHeadWidth(scale = Flow.DEFAULT_NOTATION_FONT_SCALE) {
+  return Flow.SLASH_NOTEHEAD_WIDTH * scale / Flow.DEFAULT_NOTATION_FONT_SCALE;
+}
+
 
 Flow.clefProperties = clef => {
   if (!clef) throw new Vex.RERR('BadArgument', 'Invalid clef: ' + clef);
@@ -691,7 +696,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Breve note slash -
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled
         position: 'B/4',
       },
     },
@@ -731,7 +736,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Whole note slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled
         position: 'B/4',
       },
     },
@@ -772,7 +777,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Half note slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled
         position: 'B/4',
       },
     },
@@ -815,7 +820,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Quarter slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled
         position: 'B/4',
       },
     },
@@ -861,7 +866,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Eight slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled
         position: 'B/4',
       },
     },
@@ -907,7 +912,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Sixteenth slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled
         position: 'B/4',
       },
     },
@@ -953,7 +958,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Thirty-second slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled
         position: 'B/4',
       },
     },
@@ -999,7 +1004,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Sixty-fourth slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled
         position: 'B/4',
       },
     },
@@ -1045,7 +1050,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Hundred-twenty-eight rest
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled
         position: 'B/4',
       },
     },

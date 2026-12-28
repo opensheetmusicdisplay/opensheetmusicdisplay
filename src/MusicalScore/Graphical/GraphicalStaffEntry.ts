@@ -107,6 +107,9 @@ export abstract class GraphicalStaffEntry extends GraphicalObject {
         if (ownGraphicalNote) {
             return ownGraphicalNote;
         }
+        if (tieNote.IsRhythmSlash && noteWithNotehead.isVisible()) { // a chord is drawn as one slash
+            return this.graphicalVoiceEntries.find(gve => gve.parentVoiceEntry === tieNote.ParentVoiceEntry)?.notes[0];
+        }
         for (const gve of this.graphicalVoiceEntries) {
             for (const graphicalNote of gve.notes) {
                 const note: Note = graphicalNote.sourceNote;

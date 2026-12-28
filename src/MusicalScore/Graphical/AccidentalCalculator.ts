@@ -71,7 +71,7 @@ export class AccidentalCalculator {
         }*/
 
         const tie: Tie = graphicalNote.sourceNote.NoteTie;
-        const tiedFromSlash: boolean = tie?.Notes[tie.Notes.indexOf(graphicalNote.sourceNote) - 1]?.ReplacedBySlash; // its accidental isn't drawn
+        const tiedFromSlash: boolean = tie?.Notes[tie.Notes.indexOf(graphicalNote.sourceNote) - 1]?.HasPitchHiddenBySlashes;
         if (tie && graphicalNote.sourceNote !== tie.StartNote && !tiedFromSlash) {
             // The continued note of a tie carries its accidental over implicitly, so it's
             // normally suppressed. The exception is an enharmonic tie (e.g. F#–Gb, #1694),

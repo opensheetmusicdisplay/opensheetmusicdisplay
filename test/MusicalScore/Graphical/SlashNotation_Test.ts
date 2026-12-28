@@ -1,18 +1,24 @@
 import { expect } from "vitest";
 import Vex from "vexflow";
+import { VexFlowGraphicalNote } from "../../../src/MusicalScore/Graphical/VexFlow/VexFlowGraphicalNote";
 import { VexFlowMeasure } from "../../../src/MusicalScore/Graphical/VexFlow/VexFlowMeasure";
 import { TestUtils } from "../../Util/TestUtils";
 import { OpenSheetMusicDisplay } from "../../../src/OpenSheetMusicDisplay/OpenSheetMusicDisplay";
 import { IOSMDOptions } from "../../../src/OpenSheetMusicDisplay/OSMDOptions";
 import { GraphicalMeasure } from "../../../src/MusicalScore/Graphical/GraphicalMeasure";
+import { GraphicalStaffEntry } from "../../../src/MusicalScore/Graphical/GraphicalStaffEntry";
 import { MusicSheet } from "../../../src/MusicalScore/MusicSheet";
 import { MusicSheetReader } from "../../../src/MusicalScore/ScoreIO/MusicSheetReader";
 import { AccidentalEnum } from "../../../src/Common/DataObjects/Pitch";
+import { TransposeCalculator } from "../../../src/Plugins/Transpose/TransposeCalculator";
+import { Note } from "../../../src/MusicalScore/VoiceData/Note";
+import { VexFlowVoiceEntry } from "../../../src/MusicalScore/Graphical/VexFlow/VexFlowVoiceEntry";
 import { StaffLine } from "../../../src/MusicalScore/Graphical/StaffLine";
 import { GraphicalInstantaneousDynamicExpression } from "../../../src/MusicalScore/Graphical/GraphicalInstantaneousDynamicExpression";
 import { IXmlElement } from "../../../src/Common/FileIO/Xml";
 
-/** Slash notation without stems (`<measure-style><slash use-stems="no">`): slashes on the beats instead of the notes. */
+/** Slash notation (`<measure-style><slash>`): slashes on the beats instead of the notes, or with use-stems="yes" slashes in the
+ *  rhythm of the notes. And signs for repeated beats (`<measure-style><beat-repeat>`). */
 describe("Slash notation", () => {
     let container: HTMLElement;
     let osmd: OpenSheetMusicDisplay;
@@ -29,7 +35,9 @@ describe("Slash notation", () => {
 
     // --- made-up scores, with four divisions to a quarter ---
 
-    const types: { [duration: number]: string } = { 0.5: "32nd", [4 / 3]: "eighth", 2: "eighth", 4: "quarter", 8: "half", 16: "whole" };
+    const types: { [duration: number]: string } = {
+        0.5: "32nd", 1: "16th", [4 / 3]: "eighth", 2: "eighth", 4: "quarter", 6: "quarter", 8: "half", 16: "whole",
+    };
     interface INoteXml { voice?: number, staff?: number, alter?: number, notations?: string, extra?: string }
     function note(pitch: string, duration: number = 4, { voice = 1, staff, alter, notations, extra = "" }: INoteXml = {}): string {
         return `<note>${pitch === "rest" ? "<rest/>" :
@@ -40,8 +48,8 @@ describe("Slash notation", () => {
     const fourQuarters: string = note("C5").repeat(4);
 
     /** @param content the elements in `<slash>` */
-    function slash(type: "start" | "stop", content: string = "<slash-type>quarter</slash-type>", staff?: number, stems: string = "no"): string {
-        return `<attributes><measure-style${staff ? ` number="${staff}"` : ""}><slash type="${type}" use-stems="${stems}">${content}</slash>
+    function slash(type: "start" | "stop", content: string = "<slash-type>quarter</slash-type>", staff?: number, useStems: string = "no"): string {
+        return `<attributes><measure-style${staff ? ` number="${staff}"` : ""}><slash type="${type}" use-stems="${useStems}">${content}</slash>
             </measure-style></attributes>`;
     }
     const start: string = slash("start");
@@ -146,12 +154,6 @@ describe("Slash notation", () => {
         expect(slashCounts()).to.deep.equal([16, 16]);
         expectApart(slashes(0), 20);
         expectApart(slashes(1), 20);
-    });
-
-    it("leaves notes in slash notation with stems as they are", async () => {
-        await render(score([[slash("start", undefined, undefined, "yes") + fourQuarters]]));
-        expect(slashCounts()).to.deep.equal([0]);
-        expect(heads(0)).to.have.length(4);
     });
 
     it.each([
@@ -595,6 +597,402 @@ describe("Slash notation", () => {
         await render(score([[start + fourQuarters, repeat("start") + fourQuarters, repeat("stop") + fourQuarters]]));
         expect(slashCounts()).to.deep.equal([4, 0, 4]);
         expect(group(1).querySelectorAll(".vf-measure-repeat").length).to.equal(1);
+    });
+
+    // --- slashes with stems ---
+
+    const stems: string = slash("start", undefined, undefined, "yes");
+    const inChord: (xml: string) => string = (xml) => xml.replace("<note>", "<note><chord/>");
+    const tied: (pitch: string, duration: number, type: "start" | "stop") => string = (pitch, duration, type) =>
+        note(pitch, duration, { extra: `<tie type="${type}"/>`, notations: `<tied type="${type}"/>` });
+
+    /** The distance of each notehead in a measure below the top staff line, in staff spaces. */
+    function headHeights(measureIndex: number, staffIndex: number = 0): number[] {
+        const measure: GraphicalMeasure = osmd.GraphicSheet.MeasureList[measureIndex][staffIndex];
+        const top: number = container.querySelector("svg").getBoundingClientRect().top + measure.PositionAndShape.AbsolutePosition.y * 10;
+        return Array.from(group(measureIndex, staffIndex).querySelectorAll(".vf-notehead"), (head: Element): number => {
+            const { top: headTop, bottom } = head.getBoundingClientRect();
+            return ((headTop + bottom) / 2 - top) / 10;
+        });
+    }
+
+    it("draws notes as slashes on the middle line with their stems, a chord as one, without accidentals", async () => {
+        await render(score([[stems + note("C4", 8) + inChord(note("G4", 8)) + note("A5", 4, { alter: 1 }) + note("E5"),
+            slash("stop", "", undefined, "yes") + note("A5", 16, { alter: 1 })]]));
+        expect(slashCounts(), "slashes without stems").to.deep.equal([0, 0]);
+        expect(headHeights(0)).to.have.length(3);
+        for (const height of headHeights(0)) {
+            expect(height).to.be.closeTo(2, 0.15);
+        }
+        expect(group(0).querySelectorAll(".vf-stem")).to.have.length(3);
+        const accidentals: (m: number) => AccidentalEnum[] = (m) => osmd.GraphicSheet.MeasureList[m][0].staffEntries
+            .flatMap(entry => entry.graphicalVoiceEntries).flatMap(entry => entry.notes).map(graphicalNote => graphicalNote.DrawnAccidental);
+        expect(accidentals(0)).not.to.include(AccidentalEnum.SHARP);
+        expect(accidentals(1), "after the slashes").to.include(AccidentalEnum.SHARP);
+        expect(osmd.Sheet.SourceMeasures[0].VerticalSourceStaffEntryContainers[1].StaffEntries[0].VoiceEntries[0].Notes[0].Pitch.Octave,
+               "pitch of the source note").to.equal(2);
+    });
+
+    it.each([["G", 2, 0], ["G", 2, -1], ["G", 1, 0], ["F", 4, 0], ["F", 3, 0], ["F", 4, -1], ["C", 3, 0], ["C", 4, 0], ["C", 5, 0], ["percussion", 2, 0]
+    ])("draws slashes with stems on the middle line in clef %s on line %s with octave change %s", async (sign, line, octaveChange) => {
+        const clef: string = `<attributes><clef><sign>${sign}</sign><line>${line}</line>
+            ${octaveChange ? `<clef-octave-change>${octaveChange}</clef-octave-change>` : ""}</clef></attributes>`;
+        await render(score([[clef + stems + fourQuarters]]));
+        expect(headHeights(0)).to.have.length(4);
+        for (const height of headHeights(0)) {
+            expect(height).to.be.closeTo(2, 0.15);
+        }
+    });
+
+    it("keeps slashes with stems on the middle line when transposed, and transposes all notes of a chord", async () => {
+        await osmd.load(score([[stems + note("C4") + inChord(note("G4")) + note("C5").repeat(3)]]));
+        osmd.TransposeCalculator = new TransposeCalculator();
+        osmd.Sheet.Transpose = 5;
+        osmd.updateGraphic();
+        osmd.render();
+        const chordNotes: Note[] = osmd.Sheet.SourceMeasures[0].VerticalSourceStaffEntryContainers[0].StaffEntries[0].VoiceEntries[0].Notes;
+        expect(chordNotes.map(chordNote => chordNote.halfTone - chordNote.Pitch.getHalfTone()), "all notes of the chord").to.deep.equal([5, 5]);
+        expect(headHeights(0)).to.have.length(4);
+        for (const height of headHeights(0)) {
+            expect(height).to.be.closeTo(2, 0.15);
+        }
+    });
+
+    it("keeps beams, flags and dots, with slash noteheads", async () => {
+        const beamed: string = note("A5", 2, { extra: '<beam number="1">begin</beam>' }) + note("C4", 2, { extra: '<beam number="1">end</beam>' });
+        const dotted: string = note("E5", 6, { extra: "<dot/>" });
+        await render(score([[stems + beamed + dotted + note("G4", 2) + note("C5", 4)]]));
+        const notes: any[] = osmd.GraphicSheet.MeasureList[0][0].staffEntries
+            .map(entry => (entry.graphicalVoiceEntries[0] as VexFlowVoiceEntry).vfStaveNote);
+        expect(notes.map(vfNote => vfNote.note_heads[0].note_type)).to.deep.equal(["s", "s", "s", "s", "s"]);
+        expect(notes.map(vfNote => vfNote.dots)).to.deep.equal([0, 0, 1, 0, 0]);
+        expect(group(0).querySelectorAll(".vf-beam")).to.have.length(1);
+        expect(group(0).querySelectorAll(".vf-flag")).to.have.length(1);
+    });
+
+    it("keeps the tuplet of chords drawn as one slash, also if their first note has no notehead", async () => {
+        for (const extra of ["", "<notehead>none</notehead>"]) {
+            const chords: string = triplet("C4").replace(/<\/note>/g, `${extra}</note>` + inChord(note("E4", 4 / 3)));
+            await render(withTriplets(score([[stems + chords + note("C5").repeat(3)]])));
+            expect(heads(0)).to.have.length(6);
+            expect(group(0).querySelectorAll(".vf-beam")).to.have.length(1);
+            expect(group(0).querySelectorAll(".vf-tuplet")).to.have.length(1);
+        }
+    });
+
+    it("ties a chord drawn as one slash once, also if only its upper notes are tied", async () => {
+        await render(score([[stems + note("C4", 8) + inChord(tied("E5", 8, "start")) + inChord(tied("G5", 8, "start")) +
+            note("C4", 8) + inChord(tied("E5", 8, "stop")) + inChord(tied("G5", 8, "stop"))]]));
+        expect(heads(0)).to.have.length(2);
+        const staffEntries: GraphicalStaffEntry[] = osmd.GraphicSheet.MeasureList[0][0].staffEntries;
+        expect(staffEntries.flatMap(entry => entry.GraphicalTies)).to.have.length(1);
+        expect(staffEntries[0].ties, "the ties its direction depends on").to.have.length(1);
+    });
+
+    it("keeps the stem of a chord drawn as one slash if none of its notes has a notehead", async () => {
+        const headless: (pitch: string) => string = (pitch) => note(pitch, 4, { extra: "<notehead>none</notehead>" });
+        await render(score([[stems + headless("C5") + inChord(headless("E5")) + note("C5").repeat(3)]]));
+        expect(osmd.GraphicSheet.MeasureList[0][0].staffEntries[0].graphicalVoiceEntries[0].notes).to.have.length(1);
+        expect(group(0).querySelectorAll(".vf-stem")).to.have.length(4);
+    });
+
+    it("keeps a hammer-on beside the tie of a chord drawn as one slash", async () => {
+        const hammerOn: (type: string) => string = (type) => inChord(note("G4", 8,
+            { notations: `<technical><hammer-on type="${type}">${type === "start" ? "H" : ""}</hammer-on></technical>` }));
+        await render(score([[stems + tied("C4", 8, "start") + hammerOn("start") + tied("C4", 8, "stop") + hammerOn("stop")]]));
+        const tieTypes: string[] = osmd.GraphicSheet.MeasureList[0][0].staffEntries.flatMap(entry => entry.GraphicalTies).map(tie => tie.GetTie.Type);
+        expect(tieTypes).to.have.members(["", "H"]);
+    });
+
+    it("keeps a tie to each note of a normal chord after a chord drawn as one slash", async () => {
+        const chordTied: (type: "start" | "stop") => string = (type) => tied("C4", 8, type) + inChord(tied("E4", 8, type));
+        await render(score([[stems + chordTied("start") + slash("stop", undefined, undefined, "yes") + chordTied("stop")]]));
+        expect(osmd.GraphicSheet.MeasureList[0][0].staffEntries.flatMap(entry => entry.GraphicalTies)).to.have.length(2);
+    });
+
+    it("draws no tie for a hidden note of a chord drawn as one slash", async () => {
+        const hidden: (type: "start" | "stop") => string = (type) =>
+            inChord(tied("G4", 8, type)).replace("<note>", '<note print-object="no">');
+        await render(score([[stems + note("C4", 8) + hidden("start") + note("C4", 8) + hidden("stop")]]));
+        expect(heads(0)).to.have.length(2);
+        expect(osmd.GraphicSheet.MeasureList[0][0].staffEntries.flatMap(entry => entry.GraphicalTies)).to.have.length(0);
+    });
+
+    it("draws smaller slashes for grace and cue notes", async () => {
+        const grace: string = note("D5", 2).replace("<note>", "<note><grace/>").replace(/<duration>.*?<\/duration>/, "");
+        const cue: string = note("D5").replace("<note>", "<note><cue/>").replace("</type>", "</type><notehead>normal</notehead>");
+        await render(score([[stems + note("C5") + grace + note("C5") + cue + note("C5")]]));
+        const sizes: number[][] = Array.from(group(0).querySelectorAll(".vf-notehead"), (head: Element): number[] => {
+            const { width, height } = head.getBoundingClientRect();
+            return [Math.round(width), Math.round(height)];
+        }).sort((a, b) => a[0] - b[0]);
+        expect(sizes).to.have.length(5);
+        for (const [width, height] of sizes.slice(0, 2)) {
+            expect(width, `sizes ${sizes}`).to.be.lessThan(sizes[4][0] * 0.8);
+            expect(height, `sizes ${sizes}`).to.be.lessThan(sizes[4][1] * 0.8);
+        }
+    });
+
+    it("keeps a note without a notehead without one", async () => {
+        const headless: string = note("C5", 4, { extra: "<notehead>none</notehead>" });
+        await render(score([[stems + note("C5") + headless + note("C5").repeat(2)]]));
+        expect(heads(0)).to.have.length(3);
+        await render(score([[stems + headless + inChord(note("E5")) + note("C5").repeat(3)]]));
+        expect(heads(0), "the slash of the other note of a chord").to.have.length(4);
+        const beamed: (type: string) => string = (type) =>
+            note("C5", 2, { extra: `<notehead>none</notehead><beam number="1">${type}</beam>` }) + inChord(note("E5", 2));
+        await render(score([[stems + beamed("begin") + beamed("end") + note("C5").repeat(3)]]));
+        expect(group(0).querySelectorAll(".vf-beam"), "the beam of the first notes of the chords").to.have.length(1);
+        expect(group(0).querySelectorAll(".vf-flag")).to.have.length(0);
+    });
+
+    it("keeps a beam across staves that starts on a chord drawn as one slash if its first note has no notehead", async () => {
+        const headlessBegin: string = note("C4", 2, { staff: 1, extra: '<notehead>none</notehead><beam number="1">begin</beam>' });
+        const chordNote: string = inChord(note("E5", 2, { staff: 1 }));
+        const lowerEnd: string = note("D3", 2, { staff: 2, extra: '<beam number="1">end</beam>' });
+        await render(score([[stems + headlessBegin + chordNote + lowerEnd + note("G4", 4, { staff: 1 })]], 2, 4, 2));
+        expect(heads(0, 0), "the chord in the upper staff as one slash, and the quarter note").to.have.length(2);
+        expect(heads(0, 1), "the slash in the lower staff").to.have.length(1);
+        for (const height of [...headHeights(0, 0), ...headHeights(0, 1)]) {
+            expect(height, "slash on the middle line").to.be.closeTo(2, 0.15);
+        }
+        expect(container.querySelectorAll(".vf-beam")).to.have.length(1);
+        expect(container.querySelectorAll(".vf-flag")).to.have.length(0);
+    });
+
+    it("keeps the ties of a chord drawn as one slash over several notes", async () => {
+        const both: string = '<tie type="stop"/><tie type="start"/>';
+        const middle: (pitch: string) => string = (pitch) =>
+            note(pitch, 4, { extra: both, notations: '<tied type="stop"/><tied type="start"/>' });
+        await render(score([[stems + tied("C5", 4, "start") + inChord(tied("E5", 4, "start")) + (middle("C5") + inChord(middle("E5"))).repeat(2) +
+            tied("C5", 4, "stop") + inChord(tied("E5", 4, "stop"))]]));
+        expect(heads(0)).to.have.length(4);
+        expect(osmd.GraphicSheet.MeasureList[0][0].staffEntries.map(entry => entry.GraphicalTies.length)).to.deep.equal([1, 1, 1, 0]);
+    });
+
+    it("keeps the fret numbers of a tablature, also of a chord", async () => {
+        const tablature: string = "<attributes><clef><sign>TAB</sign><line>5</line></clef><staff-details>" +
+            "<staff-lines>6</staff-lines></staff-details></attributes>";
+        const fret: (line: number, number: number) => string = (line, number) =>
+            note("C4", 4, { notations: `<technical><string>${line}</string><fret>${number}</fret></technical>` });
+        const frets: () => string[] = () => Array.from(group(0).querySelectorAll("text"), (text: Element): string => text.textContent);
+        const notes: string = fret(2, 1) + inChord(fret(3, 7)) + fret(2, 3).repeat(3);
+        await render(score([[tablature + stems + notes]]));
+        const fretsInSlashes: string[] = frets();
+        expect(fretsInSlashes).to.include.members(["1", "7", "3"]);
+        await render(score([[tablature + notes]]));
+        expect(fretsInSlashes).to.deep.equal(frets());
+    });
+
+    it("draws the accidental of a note tied from a slash with a stem", async () => {
+        const sharp: (type: string) => string = (type) =>
+            note("F5", 4, { alter: 1, extra: `<tie type="${type}"/>`, notations: `<tied type="${type}"/>` });
+        await render(score([[stems + note("C5").repeat(2) + sharp("start") + slash("stop", undefined, undefined, "yes") + sharp("stop")]]));
+        expect(osmd.GraphicSheet.MeasureList[0][0].staffEntries.map(entry => entry.graphicalVoiceEntries[0].notes[0].DrawnAccidental))
+            .to.deep.equal([AccidentalEnum.NONE, AccidentalEnum.NONE, AccidentalEnum.NONE, AccidentalEnum.SHARP]);
+    });
+
+    it("draws the slash of a chord whose first note is hidden", async () => {
+        await render(score([[stems + note("C4").replace("<note>", '<note print-object="no">') + inChord(note("E5")) + note("C5").repeat(3)]]));
+        expect(heads(0)).to.have.length(4);
+        const [hidden, visible]: Note[] = osmd.Sheet.SourceMeasures[0].VerticalSourceStaffEntryContainers[0].StaffEntries[0].VoiceEntries[0].Notes;
+        expect((osmd.EngravingRules.GNote(hidden) as VexFlowGraphicalNote).notehead(), "a note without its own slash").to.deep.equal({ line: 0 });
+        osmd.EngravingRules.RenderHiddenNotes = true;
+        osmd.render();
+        const drawn: Note = osmd.GraphicSheet.MeasureList[0][0].staffEntries[0].graphicalVoiceEntries[0].notes[0].sourceNote;
+        expect(drawn === visible, "the slash of the visible note").to.equal(true);
+    });
+
+    it("keeps rests, and the voices of <except-voice>, beside slashes with stems", async () => {
+        await render(score([[slash("start", "<except-voice>2</except-voice>", undefined, "yes") +
+            note("A5", 8) + note("rest", 8) + backup + note("C4", 16, { voice: 2 }), ""]]));
+        expect(headHeights(0).filter(height => Math.abs(height - 5) < 0.2), "C4 on its ledger line").to.have.length(1);
+        expect(heads(0)).to.have.length(3);
+        expect(slashCounts(), "nothing stands for beats without notes").to.deep.equal([0, 0]);
+    });
+
+    it("keeps the height of a rest beside slashes with stems", async () => {
+        const placed: string = note("rest", 8).replace("<rest/>", "<rest><display-step>C</display-step><display-octave>4</display-octave></rest>");
+        const restHeights: number[] = [];
+        for (const before of ["", stems]) {
+            await render(score([[before + note("A5", 8) + placed]]));
+            restHeights.push(headHeights(0)[1]);
+        }
+        expect(restHeights[1]).to.be.closeTo(restHeights[0], 0.1);
+    });
+
+    // --- beat repeats ---
+
+    function beatRepeat(type: "start" | "stop", attributes: string = "", content: string = "<slash-type>quarter</slash-type>"): string {
+        return `<attributes><measure-style><beat-repeat type="${type}" ${attributes}>${content}</beat-repeat></measure-style></attributes>`;
+    }
+
+    it.each([["", 1], ['slashes="1"', 1], ['slashes="2"', 2], ['slashes="4"', 4], ['slashes="2" use-dots="yes"', 4], ['slashes="99"', 4], ['slashes="-1"', 1],
+    ])("draws a sign for each repeated beat (%s)", async (attributes, paths) => {
+        await render(score([[note("C5") + beatRepeat("start", attributes) + note("C5").repeat(3), "", beatRepeat("stop") + fourQuarters]]));
+        expect(slashCounts()).to.deep.equal([3 * paths, 4 * paths, 0]);
+        expect([0, 1, 2].map(m => heads(m).length)).to.deep.equal([1, 0, 4]);
+        for (const m of [0, 1]) {
+            const lefts: number[] = slashes(m).sort((a, b) => a - b);
+            expectApart(lefts.filter((_, i) => i % paths === 0), 15 + (paths - 1) * 9);
+        }
+    });
+
+    const sixteenths: string = note("C5", 1).repeat(4);
+    it.each([["the last beat", sixteenths.repeat(3) + note("C5")], ["beats 1 and 2", note("C5", 8) + sixteenths.repeat(2)],
+        ["beats 3 and 4", sixteenths.repeat(2) + note("C5", 8)],
+    ])("keeps the signs of repeated beats apart and inside the measure, with little room for %s in another staff", async (_, otherStaff) => {
+        const count: number = 12;
+        const afterNote: string = beatRepeat("stop") + note("C5") + beatRepeat("start", 'slashes="4"') + note("C5").repeat(3);
+        await osmd.load(score([[beatRepeat("start", 'slashes="4"'), ...Array(count - 3).fill(""), afterNote, afterNote],
+            Array(count).fill(otherStaff)]));
+        for (let width: number = 700; width <= 1500; width += 100) {
+            container.style.width = `${width}px`;
+            osmd.render();
+            for (let m: number = 0; m < count; m++) {
+                const boxes: DOMRect[] = Array.from(group(m).querySelectorAll(".vf-slashes path")).map(path => path.getBoundingClientRect())
+                    .sort((a, b) => a.left - b.left);
+                const note1: Element = Array.from(group(m).querySelectorAll(".vf-notehead")).find(head => !head.outerHTML.includes("#00000000"));
+                expect(!!note1, "premise").to.equal(m >= count - 2);
+                expect(boxes).to.have.length(note1 ? 12 : 16);
+                const stave: Vex.Flow.Stave = (osmd.GraphicSheet.MeasureList[m][0] as VexFlowMeasure).getVFStave();
+                const left: number = container.querySelector("svg").getBoundingClientRect().left + stave.getX();
+                expect(boxes[0].left, `start of measure ${m + 1} at ${width} px`).to.be.greaterThan(note1?.getBoundingClientRect().right ?? left);
+                expect(boxes[boxes.length - 1].right, `end of measure ${m + 1} at ${width} px`).to.be.lessThan(left + stave.getWidth());
+                for (let i: number = 4; i < boxes.length; i += 4) {
+                    expect(boxes[i].left, `sign ${i / 4 + 1} of measure ${m + 1} at ${width} px`).to.be.greaterThan(boxes[i - 1].right);
+                }
+            }
+        }
+    });
+
+    it.each([["quarter", 4], ["eighth", 8]])("keeps the signs of beats repeated each %s apart and before the barline on a narrow page", async (type, count) => {
+        container.style.width = "320px";
+        const key: string = "<attributes><key><fifths>5</fifths></key></attributes>";
+        await render(score([[key + beatRepeat("start", 'slashes="4" use-dots="yes"', `<slash-type>${type}</slash-type>`) + forward(16)]]));
+        const boxes: DOMRect[] = Array.from(group(0).querySelectorAll(".vf-slashes path"), path => path.getBoundingClientRect());
+        const signs: DOMRect[][] = Array.from({ length: count }, (_, i) => boxes.slice(i * 6, i * 6 + 6)); // four slashes and two dots
+        expect(boxes).to.have.length(count * 6);
+        for (let i: number = 1; i < count; i++) {
+            expect(signs[i][0].left).to.be.greaterThan(Math.max(...signs[i - 1].map(box => box.right)));
+        }
+        const stave: Vex.Flow.Stave = (osmd.GraphicSheet.MeasureList[0][0] as VexFlowMeasure).getVFStave();
+        const barline: number = container.querySelector("svg").getBoundingClientRect().left + stave.getX() + stave.getWidth();
+        expect(Math.max(...boxes.map(box => box.right))).to.be.lessThan(barline);
+    });
+
+    it("makes no room for the signs of repeated beats at a note of an <except-voice>", async () => {
+        const distances: number[] = [];
+        for (const voice2 of ["", backup + note("C4", 16, { voice: 2 })]) {
+            await render(score([[beatRepeat("start", 'slashes="4"', "<slash-type>quarter</slash-type><except-voice>2</except-voice>") +
+                note("C5").repeat(2) + beatRepeat("stop") + note("C5").repeat(2) + voice2]]));
+            distances.push(slashes(0)[4] - slashes(0)[0]);
+        }
+        expect(distances[1]).to.be.closeTo(distances[0], 10);
+    });
+
+    it("keeps the signs of beat repeats that follow each other apart on a narrow page, over notes", async () => {
+        container.style.width = "330px";
+        const repeatedBeat: string = beatRepeat("start", 'slashes="4"') + note("C5") + beatRepeat("stop");
+        await render(score([["<attributes><key><fifths>5</fifths></key></attributes>" + repeatedBeat.repeat(4)]]));
+        const boxes: DOMRect[] = Array.from(group(0).querySelectorAll(".vf-slashes path"), path => path.getBoundingClientRect());
+        expect(boxes).to.have.length(16);
+        for (let i: number = 4; i < 16; i += 4) {
+            expect(boxes[i].left, `sign ${i / 4 + 1}`).to.be.at.least(boxes[i - 1].right);
+        }
+    });
+
+    it("keeps the signs of repeated beats between notes before the barline on a narrow page", async () => {
+        const noteAndRepeat: string = note("B4") + beatRepeat("start", 'slashes="4"') + note("B4") + beatRepeat("stop");
+        for (const width of [320, 350, 400]) {
+            container.style.width = `${width}px`;
+            await render(score([["<attributes><key><fifths>5</fifths></key></attributes>" + noteAndRepeat.repeat(2)]]));
+            const stave: Vex.Flow.Stave = (osmd.GraphicSheet.MeasureList[0][0] as VexFlowMeasure).getVFStave();
+            const barline: number = container.querySelector("svg").getBoundingClientRect().left + stave.getX() + stave.getWidth();
+            const boxes: DOMRect[] = Array.from(group(0).querySelectorAll(".vf-slashes path"), path => path.getBoundingClientRect());
+            expect(boxes).to.have.length(8);
+            expect(boxes[3].right, `first sign at ${width} px`).to.be.at.most(heads(0)[1]);
+            expect(boxes[7].right, `second sign at ${width} px`).to.be.lessThan(barline);
+        }
+    });
+
+    it.each([["a note", note("C5")], ["a <forward>", forward(4)]])("makes room for a repeated beat before the notes after it, over %s", async (_, beat) => {
+        const measure: string = beatRepeat("start", 'slashes="4"') + beat + beatRepeat("stop") + sixteenths.repeat(3);
+        const count: number = 6;
+        await osmd.load(score([[fourQuarters, ...Array(count).fill(measure)]]));
+        for (let width: number = 700; width <= 1500; width += 100) {
+            container.style.width = `${width}px`;
+            osmd.render();
+            for (let m: number = 1; m <= count; m++) {
+                const signEnd: number = Math.max(...Array.from(group(m).querySelectorAll(".vf-slashes path")).map(path => path.getBoundingClientRect().right));
+                expect(heads(m)).to.have.length(12);
+                expect(signEnd, `measure ${m + 1} at ${width} px`).to.be.lessThan(heads(m)[0]);
+            }
+        }
+    });
+
+    it("makes room for different signs of repeated beats next to each other", async () => {
+        const measure: string = beatRepeat("start", 'slashes="4"') + forward(4) + beatRepeat("stop") + beatRepeat("start", 'slashes="3"') +
+            forward(4) + beatRepeat("stop") + sixteenths.repeat(2);
+        const count: number = 6;
+        await osmd.load(score([[fourQuarters, ...Array(count).fill(measure)]]));
+        for (let width: number = 700; width <= 1500; width += 100) {
+            container.style.width = `${width}px`;
+            osmd.render();
+            for (let m: number = 1; m <= count; m++) {
+                const boxes: DOMRect[] = Array.from(group(m).querySelectorAll(".vf-slashes path")).map(path => path.getBoundingClientRect());
+                expect(boxes).to.have.length(7);
+                expect(boxes[4].left, `second sign of measure ${m + 1} at ${width} px`).to.be.greaterThan(boxes[3].right);
+                expect(boxes[6].right, `end of the second sign of measure ${m + 1} at ${width} px`).to.be.lessThan(heads(m)[0]);
+            }
+        }
+    });
+
+    it.each([["quarters", note("C5")], ["<forward>s", forward(4)]])("places chord symbols over repeated beats of %s", async (_, beat) => {
+        for (const slashCount of [1, 2, 4]) {
+            const beats: string = "CDG".split("").map(root => chord(root) + beat).join("");
+            await render(score([[fourQuarters, beatRepeat("start", `slashes="${slashCount}"`) + beats + chord("A") + beat,
+                beats + beatRepeat("stop") + chord("A") + note("C5")]]));
+            const signs: number[] = [1, 2].flatMap(m => slashes(m).filter((_x, i) => i % slashCount === 0));
+            expect(signs).to.have.length(7);
+            signs.forEach((x, i) => expect(chordSymbols()[i], `chord symbol ${i + 1} over ${slashCount} slashes`).to.be.closeTo(x, 10));
+        }
+    });
+
+    it("keeps the notes of another staff evenly spaced beside repeated beats", async () => {
+        await render(score([[beatRepeat("start", 'slashes="4"') + fourQuarters], [sixteenths.repeat(4)]]));
+        const gaps: number[] = heads(0, 1).slice(1).map((x, i) => x - heads(0, 1)[i]);
+        expect(Math.max(...gaps) - Math.min(...gaps), `gaps ${gaps}`).to.be.lessThan(3);
+    });
+
+    it("keeps a wide sign apart from the narrow ones of the beats after it", async () => {
+        const measure: string = beatRepeat("start", 'slashes="4"') + forward(4) + beatRepeat("stop") + beatRepeat("start") + forward(12) + beatRepeat("stop");
+        await osmd.load(score([Array(4).fill(measure), Array(4).fill(note("C5", 8) + sixteenths.repeat(2))]));
+        for (let width: number = 700; width <= 1500; width += 100) {
+            container.style.width = `${width}px`;
+            osmd.render();
+            for (let m: number = 0; m < 4; m++) {
+                const boxes: DOMRect[] = Array.from(group(m).querySelectorAll(".vf-slashes path")).map(path => path.getBoundingClientRect());
+                expect(boxes).to.have.length(7);
+                for (const i of [4, 5, 6]) {
+                    expect(boxes[i].left, `beat ${i - 2} of measure ${m + 1} at ${width} px`).to.be.greaterThan(boxes[i - 1].right);
+                }
+            }
+        }
+    });
+
+    it("keeps the voices of <except-voice> beside beat repeats", async () => {
+        await render(score([[beatRepeat("start", 'slashes="2"', "<slash-type>quarter</slash-type><except-voice>2</except-voice>") +
+            fourQuarters + backup + note("C4", 16, { voice: 2 })]]));
+        expect(slashCounts()).to.deep.equal([8]);
+        expect(heads(0)).to.have.length(1);
+    });
+
+    it.each([["before", stop + beatRepeat("start", 'slashes="2"')], ["after", beatRepeat("start", 'slashes="2"') + stop]
+    ])("changes from slashes to beat repeats with the stop %s the start", async (_, change) => {
+        await render(score([[start + fourQuarters, change + fourQuarters, fourQuarters, beatRepeat("stop") + stems + fourQuarters]]));
+        expect(slashCounts()).to.deep.equal([4, 8, 8, 0]);
+        expect(heads(3)).to.have.length(4);
     });
 
     // --- colors and backends ---
