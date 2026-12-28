@@ -25,7 +25,7 @@ import { MultiExpression, MultiExpressionEntry } from "../VoiceData/Expressions/
 import { MoodExpression } from "../VoiceData/Expressions/MoodExpression";
 import { UnknownExpression } from "../VoiceData/Expressions/UnknownExpression";
 import { StaffEntryLink } from "../VoiceData/StaffEntryLink";
-import { MusicSystemBuilder } from "./MusicSystemBuilder";
+import { IMeasureRange, MusicSystemBuilder } from "./MusicSystemBuilder";
 import { SystemLinesEnum } from "./SystemLinesEnum";
 import { MultiTempoExpression } from "../VoiceData/Expressions/MultiTempoExpression";
 import { Repetition } from "../MusicSource/Repetition";
@@ -1344,6 +1344,7 @@ export abstract class MusicSheetCalculator {
         // build the MusicSystems (and StaffLines)
         const musicSystemBuilder: MusicSystemBuilder = new MusicSystemBuilder();
         musicSystemBuilder.initialize(this.graphicalMusicSheet, visibleMeasureList, numberOfStaffLines);
+        musicSystemBuilder.MeasuresToKeepInSystem = this.findMeasureRepeatsToKeepInSystem();
         this.musicSystems = musicSystemBuilder.buildMusicSystems();
 
         this.formatMeasures();
@@ -1513,6 +1514,11 @@ export abstract class MusicSheetCalculator {
             graphicalMusicPage.PositionAndShape.calculateTopBottomBorders(this.rules.RenderSingleHorizontalStaffline);
             // (the line above is where top bottom borders were originally calculated, only once)
         }
+    }
+
+    /** The ranges of measures (first and last index) with one measure repeat sign, which needs them in one system. */
+    protected findMeasureRepeatsToKeepInSystem(): IMeasureRange[] {
+        return []; // see VexFlowMusicSheetCalculator
     }
 
     protected calculateMarkedAreas(): void {

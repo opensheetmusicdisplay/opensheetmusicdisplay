@@ -1,5 +1,6 @@
 import { TieTypes } from "../../../Common/Enums";
 import { MusicSheetCalculator } from "../MusicSheetCalculator";
+import { IMeasureRange } from "../MusicSystemBuilder";
 import { VexFlowGraphicalSymbolFactory } from "./VexFlowGraphicalSymbolFactory";
 import { GraphicalMeasure } from "../GraphicalMeasure";
 import { VexFlowMeasureRepeat } from "./VexFlowMeasureRepeat";
@@ -244,6 +245,45 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     }
   }
 
+  protected override findMeasureRepeatsToKeepInSystem(): IMeasureRange[] {
+    const ranges: IMeasureRange[] = [];
+    if (!this.rules.RenderMeasureRepeats) {
+      return ranges;
+    }
+    const {Staves: staves, SourceMeasures: sourceMeasures} = this.graphicalMusicSheet.ParentMusicSheet;
+    for (const staff of staves) {
+      if (!staff.isVisible() || staff.isTab) {
+        continue; // see tryCreateMeasureRepeat()
+      }
+      const staffIndex: number = staff.idInMusicSheet;
+      const units: {unitStart: number, length: number}[] = VexFlowMusicSheetCalculator.findMeasureRepeatUnits(sourceMeasures, staffIndex)
+        .filter(unit => unit.length > 1 && unit.unitStart - unit.length >= this.rules.MinMeasureToDrawIndex &&
+          // (a multiple rest measure has no sign, also as the pattern)
+          !sourceMeasures.slice(unit.unitStart - unit.length, unit.unitStart + unit.length).some(measure => measure.isReducedToMultiRest));
+      if (units.length === 0) {
+        continue;
+      }
+      const wavyLineRanges: IMeasureRange[] = this.findWavyLineRanges(sourceMeasures, staffIndex);
+      for (const unit of units) {
+        if (VexFlowMusicSheetCalculator.canAbbreviateMeasureRepeatUnit(sourceMeasures, staffIndex, unit.unitStart, unit.length, wavyLineRanges)) {
+          ranges.push({start: unit.unitStart, end: unit.unitStart + unit.length - 1});
+        }
+      }
+    }
+    // join the ranges of different staves that overlap: a break between them would split one of them
+    ranges.sort((a, b) => a.start - b.start);
+    const joined: IMeasureRange[] = [];
+    for (const range of ranges) {
+      const last: IMeasureRange = joined[joined.length - 1];
+      if (last && range.start <= last.end) {
+        last.end = Math.max(last.end, range.end);
+      } else {
+        joined.push(range);
+      }
+    }
+    return joined;
+  }
+
   /** Groups each staff's contiguous valid repeat declarations into complete units. */
   private static findMeasureRepeatUnits(measures: SourceMeasure[], staffIndex: number):
       {unitStart: number, length: number, slashes: number}[] {
@@ -271,7 +311,8 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     return units;
   }
 
-  /** Assigns a repeat sign when its unit and referenced pattern are visible and abbreviable. */
+  /** Assigns a repeat sign when its unit and referenced pattern are visible and abbreviable.
+   *  (findMeasureRepeatsToKeepInSystem() checks the same before the systems are built.) */
   private tryCreateMeasureRepeat(sourceMeasures: SourceMeasure[], byMeasure: Map<SourceMeasure, VexFlowMeasure>, staffIndex: number,
       unit: {unitStart: number, length: number, slashes: number}, wavyLineRanges: {start: number, end: number}[]): void {
     if (unit.unitStart < this.rules.MinMeasureToDrawIndex || unit.unitStart + unit.length - 1 > this.rules.MaxMeasureToDrawIndex) {

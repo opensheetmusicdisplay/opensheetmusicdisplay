@@ -23,6 +23,12 @@ import {CollectionUtil} from "../../Util/CollectionUtil";
 import {SystemLinePosition} from "./SystemLinePosition";
 import { MusicSheet } from "../MusicSheet";
 
+/** The indices of the first and last measure of a range in the sheet. */
+export interface IMeasureRange {
+    start: number;
+    end: number;
+}
+
 export class MusicSystemBuilder {
     protected measureList: GraphicalMeasure[][];
     protected graphicalMusicSheet: GraphicalMusicSheet;
@@ -41,6 +47,10 @@ export class MusicSystemBuilder {
     protected activeClefs: ClefInstruction[];
     protected globalSystemIndex: number = 0;
     protected leadSheet: boolean = false;
+    /** Ranges of measures (first and last index in the sheet) that stay in one system if it has room for them. They don't overlap. */
+    public MeasuresToKeepInSystem: IMeasureRange[] = [];
+    /** The ranges of MeasuresToKeepInSystem by their first measure, built once per layout (see buildMusicSystems()). */
+    private measuresToKeepInSystemByStart: Map<number, IMeasureRange> = new Map();
 
     public initialize(
         graphicalMusicSheet: GraphicalMusicSheet, measureList: GraphicalMeasure[][], numberOfStaffLines: number): void {
@@ -59,6 +69,12 @@ export class MusicSystemBuilder {
         const systemMaxWidth: number = this.getFullPageSystemWidth();
         let prevMeasureEndsPart: boolean = false;
         this.measureListIndex = 0;
+        this.measuresToKeepInSystemByStart = new Map();
+        for (const range of this.MeasuresToKeepInSystem) {
+            if (!this.measuresToKeepInSystemByStart.has(range.start)) {
+                this.measuresToKeepInSystemByStart.set(range.start, range);
+            }
+        }
         this.currentSystemParams = new SystemBuildParameters();
         // Each measure gets the staffline of this layout when it's added to a system (see addStaveMeasuresToSystem()). The ones
         //   after the last system laid out (MaxSystemToDrawNumber) aren't in one, also when a layout before had them in one.
@@ -99,6 +115,7 @@ export class MusicSystemBuilder {
             const sourceMeasureBreaksSystem: boolean = sourceMeasureEndsPart && this.rules.NewPartAndSystemAfterFinalBarline;
             const isSystemStartMeasure: boolean = this.currentSystemParams.IsSystemStartMeasure();
             sourceMeasure.IsSystemStartMeasure = isSystemStartMeasure;
+            const breaksBeforeMeasuresToKeep: boolean = !isSystemStartMeasure && this.breaksBeforeMeasuresToKeep(sourceMeasure, systemMaxWidth);
             const isFirstSourceMeasure: boolean = sourceMeasure === this.graphicalMusicSheet.ParentMusicSheet.getFirstSourceMeasure();
             let currentMeasureBeginInstructionsWidth: number = this.rules.MeasureLeftMargin;
             let currentMeasureEndInstructionsWidth: number = 0;
@@ -121,10 +138,7 @@ export class MusicSystemBuilder {
                 // forceShowRhythm could be a fourth parameter instead in addBeginInstructions, but only affects RhythmInstruction for now.
                 currentMeasureEndInstructionsWidth += this.addEndInstructions(graphicalMeasures);
             }
-            let currentMeasureVarWidth: number = 0;
-            for (let i: number = 0; i < this.numberOfVisibleStaffLines; i++) {
-                currentMeasureVarWidth = Math.max(currentMeasureVarWidth, graphicalMeasures[i].minimumStaffEntriesWidth);
-            }
+            let currentMeasureVarWidth: number = this.getStaffEntriesWidth(graphicalMeasures);
 
             // take into account the LineWidth after each Measure
             const measureEndLine: SystemLinesEnum = this.getMeasureEndLine();
@@ -153,17 +167,13 @@ export class MusicSystemBuilder {
                 }
             }
             const currentMeasureNumberInSystem: number = this.currentSystemParams.systemMeasures.length;
-            const labelWidth: number = this.currentSystemParams.maxLabelLength > 0
-                ? this.currentSystemParams.maxLabelLength + this.rules.SystemLabelsRightMargin : 0;
+            const labelWidth: number = this.getLabelWidth();
             const measureFitsInSystem: boolean =
                 this.currentSystemParams.currentWidth + totalMeasureWidth + nextMeasureBeginInstructionWidth + labelWidth < systemMaxWidth;
             const doXmlPageBreak: boolean = this.rules.NewPageAtXMLNewPageAttribute && sourceMeasure.printNewPageXml;
-            const impliedSystemBreak: boolean = doXmlPageBreak || // also create new system if doing page break
-                (this.rules.NewSystemAtXMLNewPageAttribute && sourceMeasure.printNewPageXml);
-            const doXmlLineBreak: boolean = impliedSystemBreak ||
-                (this.rules.NewSystemAtXMLNewSystemAttribute && sourceMeasure.printNewSystemXml) ||
+            const doXmlLineBreak: boolean = this.breaksSystemByXml(sourceMeasure) ||
                 currentMeasureNumberInSystem === this.rules.RenderXMeasuresPerLineAkaSystem && currentMeasureNumberInSystem > 0;
-            if (isSystemStartMeasure || (measureFitsInSystem && !doXmlLineBreak)) {
+            if (isSystemStartMeasure || (measureFitsInSystem && !doXmlLineBreak && !breaksBeforeMeasuresToKeep)) {
                 this.addMeasureToSystem(
                     graphicalMeasures, measureStartLine, measureEndLine, totalMeasureWidth,
                     currentMeasureBeginInstructionsWidth, currentMeasureVarWidth, currentMeasureEndInstructionsWidth
@@ -198,6 +208,118 @@ export class MusicSystemBuilder {
             this.finalizeCurrentAndCreateNewSystem(this.measureList[this.measureList.length - 1], !this.rules.StretchLastSystemLine, false);
         }
         return this.musicSystems;
+    }
+
+    /**
+     * Whether a new system begins with the measure, because it's the first one of measures to keep in one system
+     * (MeasuresToKeepInSystem) that don't all fit into the current system, but do into a new one.
+     * Resets the layout of the measures it looks at, so it comes before the measure gets its begin instructions.
+     */
+    protected breaksBeforeMeasuresToKeep(sourceMeasure: SourceMeasure, systemMaxWidth: number): boolean {
+        const range: IMeasureRange = this.measuresToKeepInSystemByStart.get(sourceMeasure.measureListIndex);
+        if (!range) {
+            return false;
+        }
+        // The measures of the whole sheet, also after the measures to draw: a batch of renderNext() has to break like render()
+        const visibleMeasuresAt: (index: number) => GraphicalMeasure[] = (index) =>
+            this.graphicalMusicSheet.MeasureList[index]?.filter(measure => measure?.isVisible()) ?? [];
+        // the time signature is shown again after a final barline
+        const showsRhythmAgain: (index: number) => boolean = (index) =>
+            this.rules.ShowRhythmAgainAfterPartEndOrFinalBarline && this.sourceMeasureAt(index - 1)?.HasEndLine;
+        let width: number = 0;
+        for (let index: number = range.start; index <= range.end; index++) {
+            const measures: GraphicalMeasure[] = visibleMeasuresAt(index);
+            const breaksAfterPrevious: boolean = this.rules.NewPartAndSystemAfterFinalBarline && this.sourceMeasureAt(index - 1)?.HasEndLine;
+            if (index > range.start && (breaksAfterPrevious || this.breaksSystemByXml(measures[0].parentSourceMeasure))) {
+                return false; // the file divides them
+            }
+            width += this.getRepeatStartWidth(index, false) + this.getWidthInSystem(index, measures) +
+                this.getBeginInstructionsWidth(measures, false, showsRhythmAgain(index));
+        }
+        // the room for a change of key or time after them
+        const nextMeasures: GraphicalMeasure[] = visibleMeasuresAt(range.end + 1);
+        width += this.rules.MeasureLeftMargin + (nextMeasures.length > 0 ? this.getBeginInstructionsWidth(nextMeasures, false) : 0);
+
+        const firstMeasures: GraphicalMeasure[] = visibleMeasuresAt(range.start);
+        const showRhythm: boolean = showsRhythmAgain(range.start);
+        const widthInNewSystem: number = width +
+            this.getRepeatStartWidth(range.start, true) + this.getBeginInstructionsWidth(firstMeasures, true, showRhythm) -
+            this.getRepeatStartWidth(range.start, false) - this.getBeginInstructionsWidth(firstMeasures, false, showRhythm);
+        const measuresPerSystem: number = this.rules.RenderXMeasuresPerLineAkaSystem || Number.MAX_SAFE_INTEGER;
+        const count: number = range.end - range.start + 1;
+        const newSystemHasRoom: boolean = count <= measuresPerSystem && widthInNewSystem + this.getLabelWidthInNewSystem() < systemMaxWidth;
+        const currentSystemHasRoom: boolean = this.currentSystemParams.systemMeasures.length + count <= measuresPerSystem &&
+            this.currentSystemParams.currentWidth + width + this.getLabelWidth() < systemMaxWidth;
+        return newSystemHasRoom && !currentSystemHasRoom;
+    }
+
+    /** Whether the file begins a new system or page with the measure, and the rules follow it. */
+    private breaksSystemByXml(sourceMeasure: SourceMeasure): boolean {
+        return this.rules.NewSystemAtXMLNewSystemAttribute && sourceMeasure.printNewSystemXml ||
+            (this.rules.NewSystemAtXMLNewPageAttribute || this.rules.NewPageAtXMLNewPageAttribute) && sourceMeasure.printNewPageXml;
+    }
+
+    /** The room the labels take left of the current system. */
+    private getLabelWidth(maxLabelLength: number = this.currentSystemParams.maxLabelLength): number {
+        return maxLabelLength > 0 ? maxLabelLength + this.rules.SystemLabelsRightMargin : 0;
+    }
+
+    /** The room the labels take left of a system after the first one, e.g. part abbreviations. */
+    private getLabelWidthInNewSystem(): number {
+        const system: MusicSystem = this.rules.SymbolFactory.createMusicSystem(this.globalSystemIndex, this.rules); // only to measure its labels
+        this.layoutSystemStaves(system);
+        system.createMusicSystemLabel(this.rules.InstrumentLabelTextHeight, this.rules.SystemLabelsRightMargin, this.rules.LabelMarginBorderFactor);
+        return this.getLabelWidth(system.MaxLabelLength);
+    }
+
+    /** The minimum width of the notes of a source measure. */
+    private getStaffEntriesWidth(measures: GraphicalMeasure[]): number {
+        return Math.max(0, ...measures.map(measure => measure.minimumStaffEntriesWidth));
+    }
+
+    /** The minimum width of a source measure in a system, without the instructions and the repeat barline it begins with.
+     *  Resets the layout of its measures. */
+    private getWidthInSystem(index: number, measures: GraphicalMeasure[]): number {
+        let endLine: SystemLinesEnum = SystemLinesEnum.SingleThin;
+        if (this.sourceMeasureAt(index).endsWithLineRepetition()) { // as in getMeasureEndLine()
+            endLine = this.sourceMeasureAt(index + 1)?.beginsWithLineRepetition() ? SystemLinesEnum.DotsBoldBoldDots : SystemLinesEnum.DotsThinBold;
+        }
+        return this.rules.MeasureLeftMargin + this.getStaffEntriesWidth(measures) +
+            this.getInstructionsWidth(measures, () => this.addEndInstructions(measures)) + this.getLineWidth(measures[0], endLine, false);
+    }
+
+    /** The width of the repeat barline a source measure begins with, 0 without one (see getMeasureStartLine()). */
+    private getRepeatStartWidth(index: number, isSystemStart: boolean): number {
+        if (!this.sourceMeasureAt(index).beginsWithLineRepetition()) {
+            return 0;
+        }
+        const afterRepeat: boolean = !isSystemStart && this.sourceMeasureAt(index - 1)?.endsWithLineRepetition();
+        const startLine: SystemLinesEnum = afterRepeat ? SystemLinesEnum.DotsBoldBoldDots : SystemLinesEnum.BoldThinDots;
+        return this.getLineWidth(this.graphicalMusicSheet.MeasureList[index].find(measure => measure), startLine, isSystemStart);
+    }
+
+    /** A source measure of the whole sheet, also outside the measures to draw. */
+    private sourceMeasureAt(index: number): SourceMeasure {
+        return this.graphicalMusicSheet.ParentMusicSheet.SourceMeasures[index];
+    }
+
+    /** The width of the clefs, keys and time signatures a source measure begins with. Resets the layout of its measures. */
+    private getBeginInstructionsWidth(measures: GraphicalMeasure[], isSystemStart: boolean, showRhythm: boolean = false): number {
+        if (!isSystemStart && !showRhythm && !measures[0].parentSourceMeasure.hasBeginInstructions()) {
+            return 0;
+        }
+        return this.getInstructionsWidth(measures, () => this.addBeginInstructions(measures, isSystemStart, showRhythm));
+    }
+
+    /** The width of the instructions that the function adds to the measures, without keeping them there. */
+    private getInstructionsWidth(measures: GraphicalMeasure[], addInstructions: () => number): number {
+        if (this.leadSheet) {
+            return 0;
+        }
+        measures.forEach(measure => measure.resetLayout());
+        const width: number = addInstructions();
+        measures.forEach(measure => measure.resetLayout());
+        return width;
     }
 
     /**
