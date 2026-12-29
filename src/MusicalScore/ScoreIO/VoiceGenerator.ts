@@ -110,9 +110,9 @@ export class VoiceGenerator {
   /**
    * Continues the current chord with a note on another staff than the chord's previous note (<chord/> with another
    * <staff>), e.g. a piano chord split between the staves of the two hands: makes the chord's voice entry in the staff
-   * entry of that staff the current one, creating it if needed. So each staff draws its part of the chord, with a stem of
-   * its own (a stem from one staff to the other isn't drawn), and a new part's first note joins the chord's beam, its notes
-   * the chord's tuplet. Does nothing for a note on the staff of the chord's previous note.
+   * entry of that staff the current one, creating it if needed. Each staff draws its part of the chord. Keep the parts
+   * together for drawing a shared stem: simultaneous entries of a voice alone needn't be a chord. A new part's first
+   * note joins the chord's beam, its notes the chord's tuplet. Does nothing for a note on the staff of the chord's previous note.
    * @param staffEntry The staff entry of the note's staff at the chord's timestamp.
    */
   public continueChordInStaffEntry(staffEntry: SourceStaffEntry): void {
@@ -127,6 +127,10 @@ export class VoiceGenerator {
       return;
     }
     this.createVoiceEntry(chordVoiceEntry.Timestamp, staffEntry, true);
+    const parts: VoiceEntry[] = chordVoiceEntry.CrossStaffChord ?? [chordVoiceEntry];
+    parts.push(this.currentVoiceEntry);
+    chordVoiceEntry.CrossStaffChord = parts;
+    this.currentVoiceEntry.CrossStaffChord = parts;
     this.chordPartBeam = chordVoiceEntry.Notes[0]?.NoteBeam;
     this.chordPartTuplet = chordVoiceEntry.Notes[0]?.NoteTuplet;
   }

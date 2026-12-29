@@ -331,7 +331,7 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
             measure.PositionAndShape.AbsolutePosition.y * unitInPixels
         );
         try {
-            measure.draw(this.backend.getContext());
+            measure.draw(this.backend.getContext(), true);
             // Vexflow errors can happen here. If we don't catch errors, rendering will stop after this measure.
         } catch (ex) {
             log.warn("VexFlowMusicSheetDrawer.drawMeasure", ex);

@@ -40,6 +40,9 @@ export class VoiceEntry {
         }
     }
 
+    /** Entries of the same MusicXML chord split across staves, in the order the staves occur in the chord. */
+    public CrossStaffChord?: VoiceEntry[];
+
     private parentVoice: Voice;
     private parentSourceStaffEntry: SourceStaffEntry;
     private timestamp: Fraction;

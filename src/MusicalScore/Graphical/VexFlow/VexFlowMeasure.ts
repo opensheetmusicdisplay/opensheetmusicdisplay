@@ -23,7 +23,7 @@ import {unitInPixels} from "./VexFlowMusicSheetDrawer";
 import {Tuplet} from "../../VoiceData/Tuplet";
 import {RepetitionInstructionEnum, RepetitionInstruction, AlignmentType} from "../../VoiceData/Instructions/RepetitionInstruction";
 import {SystemLinePosition} from "../SystemLinePosition";
-import {StemDirectionType} from "../../VoiceData/VoiceEntry";
+import {StemDirectionType, VoiceEntry} from "../../VoiceData/VoiceEntry";
 import {GraphicalVoiceEntry} from "../GraphicalVoiceEntry";
 import {VexFlowVoiceEntry} from "./VexFlowVoiceEntry";
 import {Fraction} from "../../../Common/DataObjects/Fraction";
@@ -51,6 +51,10 @@ export interface IVerticalMeasureFormat {
     /** The width the voices were justified to, in pixels. */
     justifyWidth: number;
 }
+
+/** VexFlow properties used when drawing one stem for two StaveNotes. */
+type ChordNote = VF.StaveNote & { beam: VF.Beam, renderFlag: boolean };
+type ChordPartners = Map<ChordNote, { peer: ChordNote, measure: VexFlowMeasure }>;
 
 export class VexFlowMeasure extends GraphicalMeasure {
     constructor(staff: Staff, sourceMeasure?: SourceMeasure, staffLine?: StaffLine) {
@@ -89,6 +93,8 @@ export class VexFlowMeasure extends GraphicalMeasure {
     protected stave!: VF.Stave;
     /** VexFlow StaveConnectors (vertical lines) */
     protected connectors: VF.StaveConnector[] = [];
+    /** Only measures with split chords need to match stems at draw time. */
+    private crossStaffChordEntries?: VexFlowVoiceEntry[];
     /** Intermediate object to construct beams */
     private beams: { [voiceID: number]: [Beam, VexFlowVoiceEntry[]] [] } = {};
     /** Beams created by (optional) autoBeam function. */
@@ -664,8 +670,9 @@ export class VexFlowMeasure extends GraphicalMeasure {
     /**
      * Draw this measure on a VexFlow CanvasContext
      * @param ctx
+     * @param finalPositions The staff positions are known, unlike when measuring the skyline of one staff at a time.
      */
-    public draw(ctx: Vex.IRenderContext): void {
+    public draw(ctx: Vex.IRenderContext, finalPositions: boolean = false): void {
         const measureNode: SVGGElement = ctx.openGroup() as SVGGElement;
         if (measureNode) {
             measureNode.classList?.add("vf-measure");
@@ -677,6 +684,8 @@ export class VexFlowMeasure extends GraphicalMeasure {
         this.stave.setContext(ctx).draw();
         if (this.MeasureRepeat) {
             this.MeasureRepeat.draw(ctx, this);
+        } else if (finalPositions && this.crossStaffChordEntries) {
+            this.drawNotesWithSharedStems(ctx);
         } else {
             this.drawNotes(ctx);
         }
@@ -691,8 +700,98 @@ export class VexFlowMeasure extends GraphicalMeasure {
         this.correctNotePositions();
     }
 
+    /** Match only parts of the same chord with two visible, aligned stems in the same explicit direction. */
+    private chordPartners(): ChordPartners {
+        const partners: ChordPartners = new Map();
+        for (const entry of this.crossStaffChordEntries) {
+            const voice: VoiceEntry = entry.parentVoiceEntry;
+            const parts: VoiceEntry[] = voice.CrossStaffChord;
+            const direction: StemDirectionType = voice.StemDirectionXml;
+            if (parts.length !== 2 || (direction !== StemDirectionType.Up && direction !== StemDirectionType.Down)) {
+                continue;
+            }
+            const other: VoiceEntry = parts[0] === voice ? parts[1] : parts[0];
+            if (other.StemDirectionXml !== direction || !voice.Notes[0]?.PrintObject || !other.Notes[0]?.PrintObject ||
+                !voice.Notes[0].Length.Equals(other.Notes[0].Length)) {
+                continue;
+            }
+            const partner: VexFlowGraphicalNote = this.rules.GNote(other.Notes[0]) as VexFlowGraphicalNote;
+            const measure: VexFlowMeasure = partner?.parentVoiceEntry.parentStaffEntry.parentMeasure as VexFlowMeasure;
+            const note: ChordNote = entry.vfStaveNote as ChordNote;
+            const peer: ChordNote = partner?.vfnote?.[0] as ChordNote;
+            if (!measure?.ParentStaffLine || !measure.isVisible() || measure.MeasureRepeat ||
+                measure.ParentStaffLine.ParentMusicSystem !== this.ParentStaffLine.ParentMusicSystem ||
+                note?.getCategory() !== "stavenotes" || peer?.getCategory() !== "stavenotes" || !note.hasStem() || !peer.hasStem() ||
+                !note.getTickContext() || !peer.getTickContext() ||
+                note.getStemDirection() !== peer.getStemDirection() || note.getDuration() !== peer.getDuration()) {
+                continue;
+            }
+            // The other stave may still be at its layout position. Compare x relative to each stave: voices can
+            // have moved one part sideways to avoid a collision.
+            note.setStave(this.stave);
+            peer.setStave(measure.stave);
+            if (Math.abs((note.getStemX() - this.stave.getX()) - (peer.getStemX() - measure.stave.getX())) < 0.01) {
+                partners.set(note, { peer, measure });
+            }
+        }
+        return partners;
+    }
+
+    /** Only omit a beam if both staves beam exactly the same chords, in the same order and direction. */
+    private static matchingChordBeams(note: ChordNote, peer: ChordNote, partners: ChordPartners): boolean {
+        if (!note.beam || !peer.beam || note.beam === peer.beam) {
+            return false;
+        }
+        const notes: VF.StemmableNote[] = note.beam.getNotes();
+        const others: VF.StemmableNote[] = peer.beam.getNotes();
+        return notes.length === others.length && notes.every((n: ChordNote, i: number) =>
+            partners.get(n)?.peer === others[i] && n.getStemDirection() === note.getStemDirection());
+    }
+
+    /**
+     * Draw only the stem (and flag or beam) on the tip side: the upper staff for stems up, the lower for stems down.
+     * Start it at the outermost head on the other staff. Restore both StaveNotes for the next skyline calculation.
+     */
+    private drawNotesWithSharedStems(ctx: Vex.IRenderContext): void {
+        const partners: ChordPartners = this.chordPartners();
+        const skipped: Set<VF.Beam> = new Set();
+        const restore: (() => void)[] = [];
+        try {
+            for (const [note, { peer, measure }] of partners) {
+                if ((note.beam || peer.beam) && !VexFlowMeasure.matchingChordBeams(note, peer, partners)) {
+                    continue;
+                }
+                const up: boolean = note.getStemDirection() === VF.Stem.UP;
+                const onTop: boolean = this.ParentStaff.idInMusicSheet < measure.ParentStaff.idInMusicSheet;
+                if (up === onTop) {
+                    const stem: VF.Stem & { crossStaffBaseY?: number } = note.getStem();
+                    const baseY: number = peer.getStemExtents().baseY - peer.getStave().getYForLine(0);
+                    stem.crossStaffBaseY = baseY + measure.PositionAndShape.AbsolutePosition.y * unitInPixels;
+                    restore.push(() => { delete stem.crossStaffBaseY; });
+                } else if (note.beam) {
+                    skipped.add(note.beam);
+                } else {
+                    const stem: VF.Stem = note.getStem();
+                    const hide: boolean = stem.hide;
+                    const flag: boolean = note.renderFlag;
+                    stem.hide = true;
+                    note.renderFlag = false;
+                    restore.push(() => {
+                        stem.hide = hide;
+                        note.renderFlag = flag;
+                    });
+                }
+            }
+            this.drawNotes(ctx, skipped);
+        } finally {
+            for (const reset of restore) {
+                reset();
+            }
+        }
+    }
+
     /** Draws this measure's note content. */
-    private drawNotes(ctx: Vex.IRenderContext): void {
+    private drawNotes(ctx: Vex.IRenderContext, skippedBeams?: Set<VF.Beam>): void {
         this.crossStaffTuplets = [];
         this.postFormatBeams();
         // Draw all voices
@@ -709,20 +808,26 @@ export class VexFlowMeasure extends GraphicalMeasure {
         for (const voiceID in this.vfbeams) {
             if (this.vfbeams.hasOwnProperty(voiceID)) {
                 for (const beam of this.vfbeams[voiceID]) {
-                    beam.setContext(ctx).draw();
+                    if (!skippedBeams?.has(beam)) {
+                        beam.setContext(ctx).draw();
+                    }
                 }
             }
         }
         // Draw auto-generated beams from Beam.generateBeams()
         if (this.autoVfBeams) {
             for (const beam of this.autoVfBeams) {
-                beam.setContext(ctx).draw();
+                if (!skippedBeams?.has(beam)) {
+                    beam.setContext(ctx).draw();
+                }
             }
         }
         if (!this.isTabMeasure || this.rules.TupletNumbersInTabs) {
             if (this.autoTupletVfBeams) {
                 for (const beam of this.autoTupletVfBeams) {
-                    beam.setContext(ctx).draw();
+                    if (!skippedBeams?.has(beam)) {
+                        beam.setContext(ctx).draw();
+                    }
                 }
             }
             // Draw tuplets
@@ -1994,6 +2099,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
     }
 
     public graphicalMeasureCreatedCalculations(): void {
+        this.crossStaffChordEntries = undefined;
         let graceSlur: boolean;
         let graceGVoiceEntriesBefore: GraphicalVoiceEntry[] = [];
         const graveGVoiceEntriesAdded: GraphicalVoiceEntry[] = [];
@@ -2028,6 +2134,9 @@ export class VexFlowMeasure extends GraphicalMeasure {
                     continue;
                 }
                 (gve as VexFlowVoiceEntry).vfStaveNote = VexFlowConverter.StaveNote(gve);
+                if (gve.parentVoiceEntry.CrossStaffChord) {
+                    (this.crossStaffChordEntries ??= []).push(gve as VexFlowVoiceEntry);
+                }
                 //if (!gve.notes[0].sourceNote.PrintObject) {
                     // note can now also be added as StaveNote instead of GhostNote, because we set it to transparent
 

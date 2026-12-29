@@ -158,7 +158,9 @@ export class Stem extends Element {
     this.applyStyle(ctx);
     ctx.beginPath();
     ctx.setLineWidth(Stem.WIDTH);
-    ctx.moveTo(stem_x, stem_y - stemletYOffset);
+    // VexFlowPatch: the base of a shared stem is on the other staff. Only move the start of the stroke:
+    // the flag, beam and modifiers still use the stem tip and notehead bounds of this staff.
+    ctx.moveTo(stem_x, this.crossStaffBaseY ?? (stem_y - stemletYOffset));
     ctx.lineTo(stem_x, stem_y - stemHeight - (this.renderHeightAdjustment * stem_direction));
     if (ctx.svg) {
         const strokeAttributes = {class: Vex.Prefix("stem")};
