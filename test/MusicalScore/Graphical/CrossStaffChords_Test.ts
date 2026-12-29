@@ -98,6 +98,27 @@ describe("Shared stems of cross-staff chords", () => {
         expect(entry(0, 1).notes.length).to.equal(2);
     });
 
+    it("keeps the shared beams and flags on reflow and restores the remaining staff's stems when one staff is hidden", async () => {
+        container.style.width = "1100px";
+        await osmd.load(TestUtils.getScore("test_chord_cross_staff_shared_stems.musicxml"));
+        for (const width of [1100, 420]) {
+            container.style.width = width + "px";
+            osmd.render();
+            expect(boxes("notehead").length).to.equal(40);
+            expect(boxes("beam").length).to.equal(2);
+            expect(boxes("flag").length).to.equal(2);
+            expect(boxes("stem").length).to.equal(12);
+        }
+        // Both groups still need a beam on the lower staff when the upper staff is hidden.
+        osmd.Sheet.Instruments[0].Staves[0].Visible = false;
+        osmd.updateGraphic();
+        osmd.render();
+        expect(boxes("notehead").length).to.equal(20);
+        expect(boxes("beam").length).to.equal(2);
+        expect(boxes("flag").length).to.equal(2);
+        expect(boxes("stem").length).to.equal(11);
+    });
+
     it("leaves opposing stems alone", async () => {
         await render(note("D5", 1, "down", false) + note("F3", 2, "up", true));
         expect(boxes("flag").length).to.equal(2);
