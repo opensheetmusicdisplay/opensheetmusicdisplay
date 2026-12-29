@@ -52,6 +52,31 @@ describe("Stem alignment", (): void => {
         });
     });
 
+    for (const size of ["grace", "cue"]) {
+        it.each(widths)(`keeps stems of width %s inside ${size} flags`, async (width: number): Promise<void> => {
+            osmd.EngravingRules.StemWidth = width;
+            const pitch: string = "<pitch><step>B</step><octave>4</octave></pitch>";
+            const anchor: string = `<note>${pitch}<duration>32</duration><type>quarter</type></note>`;
+            const pairs: string[] = ["eighth", "16th", "32nd", "64th", "128th"].map((type: string, i: number): string => {
+                const duration: string = size === "cue" ? `<duration>${[16, 8, 4, 2, 1][i]}</duration>` : "";
+                return ["up", "down"].map((dir: string): string =>
+                    `<note><${size}/>${pitch}${duration}<type>${type}</type><stem>${dir}</stem></note>` +
+                    (size === "grace" ? anchor : "")).join("");
+            });
+            await render(pairs.join(""));
+            const flags: NodeListOf<SVGPathElement> = div.querySelectorAll(".vf-flag");
+            expect(flags.length).to.equal(10);
+            flags.forEach((flag: SVGPathElement): void => {
+                const stem: SVGPathElement = flag.closest(".vf-stavenote").querySelector<SVGPathElement>(".vf-stem");
+                const tip: DOMPoint = stem.getPointAtLength(stem.getTotalLength());
+                // Check the center too. On a 16th, the two corners can land on separate parts of the flag.
+                for (const offset of [0.1 - width * 5, 0, width * 5 - 0.1]) {
+                    expect(flag.isPointInFill(new DOMPoint(tip.x + offset, tip.y))).to.equal(true);
+                }
+            });
+        });
+    }
+
     it.each(widths)("keeps stems of width %s on the rim of half notes", async (width: number): Promise<void> => {
         osmd.EngravingRules.StemWidth = width;
         await render(pair("half", 64));

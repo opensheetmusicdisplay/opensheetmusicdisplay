@@ -1357,7 +1357,12 @@ export class StaveNote extends StemmableNote {
       this.context.openGroup('stem', null, { pointerBBox: true, mergeIntoChild: true }); // VexFlowPatch: mergeIntoChild
       // VexFlowPatch: near the narrowest flag's tip the outline widens about 1 px per 2 px of height.
       // Past the default 1.5 px stem width, move the tip twice as far for each extra pixel of width.
-      const tipInset = this.hasFlag() ? Stem.WIDTH + Math.max(0, Stem.WIDTH - 1.5) : 0;
+      let tipInset = this.hasFlag() ? Stem.WIDTH + Math.max(0, Stem.WIDTH - 1.5) : 0;
+      // At the 0.66 grace/cue scale, keep both corners in the first flag lobe.
+      // A 3 px stem fits at insets of 3.2 to 3.8 px for eighths and 2.1 to 2.8 px for shorter notes.
+      if (this.render_options.glyph_font_scale < Flow.DEFAULT_NOTATION_FONT_SCALE) {
+        tipInset = Math.min(tipInset, this.duration === '8' ? 3.5 : 2.5);
+      }
       this.stem.setContext(this.context).draw(tipInset);
       this.context.closeGroup();
     }

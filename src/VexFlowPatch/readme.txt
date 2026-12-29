@@ -132,6 +132,7 @@ getModifierStartXY(): add the note's x_shift for the positions ABOVE and BELOW t
   so that the marks of a note moved aside from another voice's note (or of a whole-measure rest) are drawn at the note
 align each flag's left edge with the stem, tuck its tip into the flag according to stem width and start the stem
   at the widest point of standard tilted black and half-note heads, without changing layout or beam ends (#1593)
+  On grace and cue notes cap the inset so the stem stays inside the first flag lobe.
 
 staverepetition.js (fixed vexflow 4):
 add TO_CODA enum to type() and draw()
