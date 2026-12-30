@@ -337,6 +337,8 @@ export class EngravingRules {
     public MinimumDistanceBetweenDashes: number;
     public MaximumLyricsElongationFactor: number;
 
+    /** The length of a let ring (laissez vibrer) tie, which has no end note, `<tied type="let-ring">`, in units. */
+    public TieLetRingLength: number;
     public SlurPlacementFromXML: boolean;
     public SlurPlacementAtStems: boolean;
     public SlurPlacementUseSkyBottomLine: boolean;
@@ -1023,6 +1025,7 @@ export class EngravingRules {
         this.TabXNoteheadScale = 0.9;
 
         // Slur and Tie variables
+        this.TieLetRingLength = 2.0;
         this.SlurPlacementFromXML = true;
         this.SlurPlacementAtStems = false;
         this.SlurPlacementUseSkyBottomLine = false;

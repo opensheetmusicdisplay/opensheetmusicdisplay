@@ -6,6 +6,7 @@
 
 import { Vex } from './vex';
 import { Element } from './element';
+import { StaveModifier } from './stavemodifier';
 
 export class StaveTie extends Element {
   constructor(notes, text) {
@@ -53,6 +54,38 @@ export class StaveTie extends Element {
    * @returns {StaveTie} this
    */
   setStartNoteId(id) { this.start_note_id = id; return this; }
+
+  /**
+   * VexFlowPatch: The x where a tie without a last note ends: the end of the stave, or with render_options.max_length
+   * (a short tie, e.g. let ring) at most that length, ending before the render_options.next_notes, and the barline and
+   * a clef at the end of the stave.
+   *
+   * @param {number} first_x_px The x where the tie starts.
+   * @returns {number} The x where the tie ends.
+   */
+  getOpenEndX(first_x_px) {
+    const stave = this.first_note.getStave();
+    const { max_length, next_notes = [] } = this.render_options;
+    if (max_length === undefined) return stave.getTieEndX();
+
+    // the left of what's at the end of the stave, e.g. of a repeat barline's dots. getNoteEndX(): a clef there.
+    const end_xs = stave.getModifiers(StaveModifier.Position.END)
+      .map(modifier => modifier.getX() + (modifier.getLayoutMetrics()?.xMin ?? 0));
+
+    // 'gracenotes' or 'gracetabnotes'
+    const starts_at_grace_note = this.first_note.getCategory().startsWith('grace');
+    const left_xs = next_notes.map(note => {
+      // left of its modifiers, e.g. accidentals
+      const modifiers_x = note.getTieLeftX() - note.getMetrics().modLeftPx;
+      if (!starts_at_grace_note || modifiers_x > first_x_px) return modifiers_x;
+
+      // a grace note's tie that starts among them: without the grace notes, which are left of the accidentals
+      const grace_notes = note.modifiers.find(modifier => modifier.getCategory() === 'gracenotegroups');
+      return modifiers_x + (grace_notes?.getWidth() ?? 0);
+    });
+    const room = Math.min(stave.getNoteEndX(), ...end_xs, ...left_xs) - 2 - first_x_px; // 2px gap
+    return first_x_px + Math.max(Math.min(max_length, room), 0);
+  }
 
   /**
    * Set the notes to attach this tie to.
@@ -178,7 +211,7 @@ export class StaveTie extends Element {
       stem_direction = last_note.getStemDirection();
       last_ys = last_note.getYs();
     } else {
-      last_x_px = first_note.getStave().getTieEndX();
+      last_x_px = this.getOpenEndX(first_x_px); // VexFlowPatch: can be a short tie, e.g. let ring
       last_ys = first_note.getYs();
       this.last_indices = this.first_indices;
     }

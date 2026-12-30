@@ -157,6 +157,11 @@ name the group after the note the tie starts at ("<id>-tie"), set with setStartN
   the part of a tie continued in the next system has no first note, and was named "vf-undefined-tie" (custom addition)
 renderText(): set the font before measuring the text (e.g. H, P, sl. of tab ties and slides) to center it, instead of
   measuring it in the context's current font (custom fix, vexflow 5 still measures first)
+getOpenEndX(): a tie without a last note can be short (render_options.max_length), e.g. a let ring tie, and then ends
+  before render_options.next_notes and the barline and clef at the end of the stave (custom addition)
+
+tabtie.js (custom addition):
+draw(): use getOpenEndX() of stavetie.js for a tie without a last note
 
 stavevolta.js (merged Vexflow 3.x):
 Fix the length of voltas for first measures in a system
