@@ -9,6 +9,7 @@ import { GraphicalMeasure } from "../GraphicalMeasure";
 import { VexFlowMeasure } from "./VexFlowMeasure";
 import { Fraction } from "../../../Common/DataObjects/Fraction";
 import { EngravingRules } from "../EngravingRules";
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
 /**
  * The vexflow adaptation of a pedal marking
  */
@@ -167,6 +168,14 @@ export class VexFlowPedal extends GraphicalPedal {
         (pedalMarking as any).ChangeEndBeforeSign = this.ChangeEnd && this.getPedal.ParentEndMultiExpression?.PedalStart?.IsSign === true;
         // released and pressed again at the end note (ChangeEnd): the * or the hook this far left of the next pedal's Ped. sign
         (pedalMarking as any).render_options.change_release_margin = rules.PedalReleaseSignMarginToPedSign * 10;
+        // scale the pedal marks with the staff
+        const staffScale: number = (this.startNote as any)?.getStaffScale() ?? 1;
+        if (staffScale !== 1) {
+            VexFlowStaffScale.scaleRenderOptions((pedalMarking as any).render_options,
+                ["bracket_height", "text_margin_right", "glyph_point_size", "change_release_margin", "continuation_sign_gap"], staffScale);
+            (pedalMarking as any).font.size *= staffScale;
+            (pedalMarking as any).render_options.staff_scale = staffScale; // for the patched fixed offsets
+        }
         return pedalMarking;
     }
 

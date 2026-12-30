@@ -5,8 +5,8 @@ import { VexFlowSlur } from "./VexFlowSlur";
 import { AlignmentManager } from "./AlignmentManager";
 
 export class VexFlowStaffLine extends StaffLine {
-    constructor(parentSystem: MusicSystem, parentStaff: Staff) {
-        super(parentSystem, parentStaff);
+    constructor(parentSystem: MusicSystem, parentStaff: Staff, scale?: number) {
+        super(parentSystem, parentStaff, scale);
         this.alignmentManager = new AlignmentManager(this);
     }
 

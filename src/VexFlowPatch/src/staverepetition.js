@@ -104,13 +104,15 @@ export class Repetition extends StaveModifier {
   }
 
   drawCodaFixed(stave, x) {
-    const y = stave.getYForTopText(stave.options.num_lines) + this.y_shift;
+    // VexFlowPatch: system-level mark, see Stave.getYForTopTextUnscaled()
+    const y = stave.getYForTopTextUnscaled(stave.options.num_lines) + this.y_shift;
     Glyph.renderGlyph(stave.context, this.x + x + this.x_shift, y + 25, 40, 'v4d', true);
     return this;
   }
 
   drawSignoFixed(stave, x) {
-    const y = stave.getYForTopText(stave.options.num_lines) + this.y_shift;
+    // VexFlowPatch: system-level mark, see Stave.getYForTopTextUnscaled()
+    const y = stave.getYForTopTextUnscaled(stave.options.num_lines) + this.y_shift;
     Glyph.renderGlyph(stave.context, this.x + x + this.x_shift, y + 25, 30, 'v8c', true);
     return this;
   }
@@ -189,7 +191,8 @@ export class Repetition extends StaveModifier {
     //   text_x = symbol_x - + ctx.measureText(text).width - 12;
     // }
 
-    const y = stave.getYForTopText(stave.options.num_lines) + this.y_shift + 25;
+    // VexFlowPatch: system-level mark, see Stave.getYForTopTextUnscaled()
+    const y = stave.getYForTopTextUnscaled(stave.options.num_lines) + this.y_shift + 25;
     if (draw_coda) {
       Glyph.renderGlyph(ctx, symbol_x, y, 40, 'v4d', true);
     }

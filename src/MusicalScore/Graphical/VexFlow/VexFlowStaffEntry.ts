@@ -11,6 +11,7 @@ import { AccidentalEnum } from "../../../Common/DataObjects/Pitch";
 import { BoundingBox } from "../BoundingBox";
 import { VexFlowKeySignatureNote } from "./VexFlowKeySignatureNote";
 import { VexFlowGraphicalNote } from "./VexFlowGraphicalNote";
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
 
 export class VexFlowStaffEntry extends GraphicalStaffEntry {
     constructor(measure: VexFlowMeasure, sourceStaffEntry: SourceStaffEntry, staffEntryParent: VexFlowStaffEntry) {
@@ -94,6 +95,8 @@ export class VexFlowStaffEntry extends GraphicalStaffEntry {
                     if (gve.vfStaveNote.isCenterAligned()) {
                         bboxToAdjust.RelativePosition.x +=
                             this.parentMeasure.parentSourceMeasure.Rules.WholeRestXShiftVexflow - 0.1; // xShift from VexFlowConverter
+                        // see VexFlowConverter.StaveNote(), 0 at scale 1
+                        bboxToAdjust.RelativePosition.x -= VexFlowStaffScale.centredRestScaleShift(gve.vfStaveNote) / unitInPixels;
                     }
                     gve.PositionAndShape.BorderLeft = -0.7;
                     gve.PositionAndShape.BorderRight = 0.7;
@@ -190,6 +193,16 @@ export class VexFlowStaffEntry extends GraphicalStaffEntry {
             for (const note of gve.notes as VexFlowGraphicalNote[]) {
                 const head: { x: number, width: number } = note.sourceNote.isRest() ? undefined : VexFlowStaffEntry.drawnHead(vfNote, note);
                 if (head === undefined) {
+                    if (note.sourceNote.isRest() && vfNote.isCenterAligned() && vfNote.getStaffScale() !== 1) {
+                        // a scaled rest takes the drawn glyph's bounds. Scale 1 keeps the old ones.
+                        const left: number = vfNote.getNoteHeadBeginX() / unitInPixels - voiceEntryX;
+                        const width: number = vfNote.getGlyphWidth() / unitInPixels;
+                        note.PositionAndShape.RelativePosition.x = left + width / 2;
+                        note.PositionAndShape.BorderLeft = -width / 2;
+                        note.PositionAndShape.BorderRight = width / 2;
+                        gve.PositionAndShape.BorderLeft = Math.min(gve.PositionAndShape.BorderLeft, left);
+                        gve.PositionAndShape.BorderRight = Math.max(gve.PositionAndShape.BorderRight, left + width);
+                    }
                     continue;
                 }
                 note.PositionAndShape.RelativePosition.x = (head.x + head.width / 2) / unitInPixels - voiceEntryX;

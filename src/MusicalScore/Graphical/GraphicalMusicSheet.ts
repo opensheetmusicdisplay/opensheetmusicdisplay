@@ -29,6 +29,8 @@ import { GraphicalObject } from "./GraphicalObject";
 import { ClassType } from "../Interfaces/AClassHierarchyTrackable";
 import { ITransposeCalculator } from "../Interfaces/ITransposeCalculator";
 import { Voice } from "../VoiceData/Voice";
+import { Staff } from "../VoiceData/Staff";
+import { EngravingRules } from "./EngravingRules";
 // import { VexFlowMusicSheetDrawer } from "./VexFlow/VexFlowMusicSheetDrawer";
 // import { SvgVexFlowBackend } from "./VexFlow/SvgVexFlowBackend"; // causes build problem with npm start
 
@@ -71,6 +73,12 @@ export class GraphicalMusicSheet {
     private preparedTransposeCalculator: ITransposeCalculator;
     /** Whether each voice was visible when the graphical notes were created (see Initialize()), the voices of each instrument in order. */
     private preparedVoiceVisibility: boolean[] = [];
+    /** currentStaffScales() when the graphical notes were created (see Initialize()). */
+    private preparedStaffScales: number[][] = [];
+    /** Staff visibility when the graphical notes were created, for XML size boundaries in rests. */
+    private preparedStaffVisibility: boolean[] = [];
+    /** EngravingRules.FixedMeasureWidth when the graphical notes were created: it turns off the staff scale variants. */
+    private preparedFixedMeasureWidth: boolean;
 
     public get ParentMusicSheet(): MusicSheet {
         return this.musicSheet;
@@ -206,7 +214,7 @@ export class GraphicalMusicSheet {
 
     /** Empties the lists of graphical objects for creating them from the music sheet (MusicSheetCalculator.prepareGraphicalMusicSheet()),
      *  and remembers the transposition and the visible voices they are created with, see {@link TranspositionChanged} and
-     *  {@link VoiceVisibilityChanged}.
+     *  {@link VoiceVisibilityChanged}, and the scale and visibility of each staff and EngravingRules.FixedMeasureWidth, see {@link StaffScaleChanged}.
      */
     public Initialize(): void {
         this.verticalGraphicalStaffEntryContainers = [];
@@ -215,6 +223,9 @@ export class GraphicalMusicSheet {
         this.preparedTransposition = this.currentTransposition();
         this.preparedTransposeCalculator = this.musicSheet.Rules.TransposeCalculator;
         this.preparedVoiceVisibility = this.currentVoiceVisibility();
+        this.preparedStaffScales = this.currentStaffScales();
+        this.preparedStaffVisibility = this.musicSheet.Staves.map((staff: Staff): boolean => staff.Visible);
+        this.preparedFixedMeasureWidth = this.musicSheet.Rules.FixedMeasureWidth;
     }
 
     /** Whether the transposition changed since the graphical notes and chord symbols were created:
@@ -252,6 +263,32 @@ export class GraphicalMusicSheet {
     private currentVoiceVisibility(): boolean[] {
         return this.musicSheet.Instruments.flatMap((instrument: Instrument): boolean[] =>
             instrument.Voices.map((voice: Voice): boolean => voice.Visible));
+    }
+
+    /** Whether a staff scale changed since the graphical notes were created. Elements get their size when they are
+     *  created, so osmd.render() creates the graphic again when this is true. Also true when EngravingRules.FixedMeasureWidth
+     *  changed and a staff's size changes within the piece, since it decides whether old-size measures exist.
+     *  Also true when Staff.Visible changes on a staff whose size changes within the piece, while multiple rests are rendered.
+     */
+    public get StaffScaleChanged(): boolean {
+        const scales: number[][] = this.currentStaffScales();
+        if (this.musicSheet.Rules.RenderMultipleRestMeasures && this.musicSheet.Staves.some((staff: Staff, index: number): boolean =>
+            staff.Visible !== this.preparedStaffVisibility[index] && scales[index].some((scale: number): boolean => scale !== scales[index][0]))) {
+            return true;
+        }
+        if (this.musicSheet.Rules.FixedMeasureWidth !== this.preparedFixedMeasureWidth &&
+            scales.some((staffScales: number[]): boolean => staffScales.some((scale: number): boolean => scale !== staffScales[0]))) {
+            return true;
+        }
+        return scales.length !== this.preparedStaffScales.length ||
+            scales.some((staffScales: number[], index: number): boolean => staffScales.length !== this.preparedStaffScales[index].length ||
+                staffScales.some((scale: number, change: number): boolean => scale !== this.preparedStaffScales[index][change]));
+    }
+
+    /** Each staff's scales (Staff.getEffectiveScales()), in the order of MusicSheet.Staves. */
+    private currentStaffScales(): number[][] {
+        const rules: EngravingRules = this.musicSheet.Rules;
+        return this.musicSheet.Staves.map((staff: Staff): number[] => staff.getEffectiveScales(rules));
     }
 
     public reCalculate(): void {
@@ -1158,7 +1195,7 @@ export class GraphicalMusicSheet {
             return undefined;
         }
         const yCoordinate: number = correspondingMusicSystem.PositionAndShape.AbsolutePosition.y;
-        const height: number = CollectionUtil.last(correspondingMusicSystem.StaffLines).PositionAndShape.RelativePosition.y + 4;
+        const height: number = correspondingMusicSystem.getCursorLineBottom();
         return new GraphicalLine(new PointF2D(xPos, yCoordinate), new PointF2D(xPos, yCoordinate + height), 3, styleEnum);
     }
 

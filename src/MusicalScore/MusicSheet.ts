@@ -188,6 +188,13 @@ export class MusicSheet /*implements ISettableMusicSheet, IComparable<MusicSheet
     public get Staves(): Staff[] {
         return this.staves;
     }
+    /** Whether a visible staff has a scale other than 1 (Staff.getEffectiveScales()), at its start or at a <staff-size> change.
+     *  @internal
+     */
+    public hasScaledVisibleStaff(rules: EngravingRules): boolean {
+        return this.staves.some((staff: Staff): boolean => staff.isVisible() &&
+            staff.getEffectiveScales(rules).some((scale: number): boolean => scale !== 1));
+    }
     public get TitleString(): string {
         if (this.title) {
             return this.title.text;

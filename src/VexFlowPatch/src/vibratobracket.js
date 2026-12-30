@@ -49,6 +49,8 @@ export class VibratoBracket extends Element {
   // Draw the vibrato bracket on the rendering context
   draw() {
     const ctx = this.context;
+    // VexFlowPatch: scale the end gaps with the staff
+    const scale = (this.start || this.stop).getStaffScale();
     this.setRendered();
     const y = (this.start)
       ? this.start.getStave().getYForTopText(this.line)
@@ -77,11 +79,11 @@ export class VibratoBracket extends Element {
 
     if(this.stop) {
       if (this.toEndOfStopStave) {
-        stop_x = this.stop.getStave().getTieEndX() - 10;
+        stop_x = this.stop.getStave().getTieEndX() - 10 * scale; // VexFlowPatch: scaled
       } else if (this.stopBeforeNote) {
         // VexFlowPatch: Render up to the stopBeforeNote, in front of its modifiers (e.g. accidentals, grace notes)
         const metrics = this.stopBeforeNote.getMetrics();
-        stop_x = this.stopBeforeNote.getAbsoluteX() - metrics.modLeftPx - metrics.extraLeftPx - 5;
+        stop_x = this.stopBeforeNote.getAbsoluteX() - metrics.modLeftPx - metrics.extraLeftPx - 5 * scale; // VexFlowPatch: scaled
       } else {
         // VexFlowPatch: Render to the end of the stop note, instead of before it
         //   getWidth() also counts what is left of the note: modifiers like accidentals, grace notes and the left half of a fermata,
@@ -90,7 +92,7 @@ export class VibratoBracket extends Element {
         stop_x = this.stop.getAbsoluteX() + this.stop.getWidth() - metrics.modLeftPx - metrics.extraLeftPx;
       }
     } else {
-      stop_x = this.start.getStave().getTieEndX() - 10;
+      stop_x = this.start.getStave().getTieEndX() - 10 * scale; // VexFlowPatch: scaled
     }
 
     this.render_options.vibrato_width = stop_x - start_x;

@@ -46,7 +46,8 @@ export class GraphicalGlissando {
         const staffLine: StaffLine = startStaffEntry.parentMeasure.ParentStaffLine;
         // A note's x is the centre of its note head (see VexFlowStaffEntry.positionNotesAtNoteHeads()): the line starts and ends
         //   this far from the notes' x, so that it leaves the same space (GlissandoNoteOffset) to both note heads.
-        const noteHeadHalfWidth: number = 0.5;
+        const scale: number = this.StaffLine.Scale;
+        const noteHeadHalfWidth: number = 0.5 * scale;
 
         let startX: number;
         let endX: number;
@@ -56,25 +57,25 @@ export class GraphicalGlissando {
             // must be relative to StaffLine
             startX = glissStartNote.PositionAndShape.RelativePosition.x + glissStartNote.parentVoiceEntry.parentStaffEntry.PositionAndShape.RelativePosition.x
                     + glissStartNote.parentVoiceEntry.parentStaffEntry.parentMeasure.PositionAndShape.RelativePosition.x
-                    + noteHeadHalfWidth + rules.GlissandoNoteOffset;
+                    + noteHeadHalfWidth + rules.GlissandoNoteOffset * scale;
             //const glissStartVE: GraphicalVoiceEntry = glissStartNote.parentVoiceEntry;
             //startY = glissStartVE.PositionAndShape.RelativePosition.y + glissStartVE.PositionAndShape.BorderTop / 2;
             // startY = glissStartNote.PositionAndShape.RelativePosition.y - glissStartNote.PositionAndShape.Size.height / 2;
             startY = glissStartNote.PositionAndShape.AbsolutePosition.y;
             // unfortunately we need to take the AbsolutePosition, as the RelativePosition is imprecise (to the notehead). Maybe that could be fixed.
         } else {
-            startX = endStaffEntry.parentMeasure.beginInstructionsWidth - 0.4;
+            startX = endStaffEntry.parentMeasure.beginInstructionsWidth - 0.4 * scale;
             // startY: above/below note
             const sign: number = this.Glissando.Direction === ColDirEnum.Down ? -1 : 1;
-            startY = glissEndNote.PositionAndShape.AbsolutePosition.y + sign * rules.GlissandoStafflineStartYDistanceToNote;
+            startY = glissEndNote.PositionAndShape.AbsolutePosition.y + sign * rules.GlissandoStafflineStartYDistanceToNote * scale;
             // default: one line above/below end note. could also be 0.5 lines like for tab slide
         }
         if (glissEndNote && endStaffEntry.parentMeasure.ParentStaffLine === this.StaffLine) {
             endX = glissEndNote.PositionAndShape.RelativePosition.x + glissEndNote.parentVoiceEntry.parentStaffEntry.PositionAndShape.RelativePosition.x
                 + glissEndNote.parentVoiceEntry.parentStaffEntry.parentMeasure.PositionAndShape.RelativePosition.x
-                - noteHeadHalfWidth - rules.GlissandoNoteOffset;
+                - noteHeadHalfWidth - rules.GlissandoNoteOffset * scale;
             if (startX > endX) { // e.g. when beginInstructionsWidth too big at start of staffline, bigger than note startX
-                startX = endX - rules.GlissandoStafflineStartMinimumWidth;
+                startX = endX - rules.GlissandoStafflineStartMinimumWidth * scale;
             }
             //const glissEndVe: GraphicalVoiceEntry = glissEndNote.parentVoiceEntry;
             //endY = glissEndVe.PositionAndShape.RelativePosition.y + glissEndVe.PositionAndShape.BorderTop;
@@ -91,12 +92,12 @@ export class GraphicalGlissando {
                 // TODO inquire how this can happen: start of glissando at end of last measure. maybe faulty xml? or about slur/slide indices?
             }
             endX = lastMeasure.PositionAndShape.RelativePosition.x + lastMeasure.PositionAndShape.Size.width;
-            if (endX - startX > rules.GlissandoStafflineEndOffset) {
-                startX = endX - rules.GlissandoStafflineEndOffset;
+            if (endX - startX > rules.GlissandoStafflineEndOffset * scale) {
+                startX = endX - rules.GlissandoStafflineEndOffset * scale;
             } // else: don't try to set a potentially bigger offset for a note very close to the staffline end
             // endY: above/below note
             const sign: number = this.Glissando.Direction === ColDirEnum.Down ? 1 : -1;
-            endY = glissStartNote.PositionAndShape.AbsolutePosition.y + sign * rules.GlissandoStafflineStartYDistanceToNote;
+            endY = glissStartNote.PositionAndShape.AbsolutePosition.y + sign * rules.GlissandoStafflineStartYDistanceToNote * scale;
         }
 
         const start: PointF2D = new PointF2D(startX, startY);

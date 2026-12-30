@@ -4,6 +4,7 @@ import { GraphicalStaffEntry } from "../GraphicalStaffEntry";
 import { GraphicalWavyLine } from "../GraphicalWavyLine";
 import { VexFlowVoiceEntry } from "./VexFlowVoiceEntry";
 import Vex from "vexflow";
+import { VexFlowStaffScale } from "./VexFlowStaffScale";
 
 export class VexFlowVibratoBracket extends GraphicalWavyLine {
     /** Defines the note where the bracket starts */
@@ -142,6 +143,13 @@ export class VexFlowVibratoBracket extends GraphicalWavyLine {
 		} else {
 			(bracket as any).render_options.wave_girth = 4;
 		}
+        // the wave scales with the staff. The filled wave's depth has a 1.5 px floor: visible, and clear of the obstacle at scale 0.25.
+        const staffScale: number = (this.startNote as any)?.getStaffScale() ?? 1;
+        if (staffScale !== 1) {
+            const renderOptions: { [key: string]: number } = (bracket as any).render_options;
+            VexFlowStaffScale.scaleRenderOptions(renderOptions, ["wave_height", "wave_width"], staffScale);
+            renderOptions.wave_girth = Math.max(renderOptions.wave_girth * staffScale, 1.5);
+        }
 		return bracket;
     }
 }
