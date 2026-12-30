@@ -22,6 +22,8 @@ import {MidiInstrument} from "../VoiceData/Instructions/ClefInstruction";
 import {CollectionUtil} from "../../Util/CollectionUtil";
 import {SystemLinePosition} from "./SystemLinePosition";
 import { MusicSheet } from "../MusicSheet";
+import { unitInPixels } from "./VexFlow/VexFlowMusicSheetDrawer";
+import { VexFlowStaffScale } from "./VexFlow/VexFlowStaffScale";
 
 export class MusicSystemBuilder {
     protected measureList: GraphicalMeasure[][];
@@ -41,6 +43,8 @@ export class MusicSystemBuilder {
     protected activeClefs: ClefInstruction[];
     protected globalSystemIndex: number = 0;
     protected leadSheet: boolean = false;
+    /** Whether a visible staff has a scale other than 1, see alignBeginModifiers(). */
+    protected hasScaledStaff: boolean = false;
 
     public initialize(
         graphicalMusicSheet: GraphicalMusicSheet, measureList: GraphicalMeasure[][], numberOfStaffLines: number): void {
@@ -48,6 +52,7 @@ export class MusicSystemBuilder {
         this.graphicalMusicSheet = graphicalMusicSheet;
         this.rules = this.graphicalMusicSheet.ParentMusicSheet.Rules;
         this.measureList = measureList;
+        this.hasScaledStaff = graphicalMusicSheet.ParentMusicSheet.hasScaledVisibleStaff(this.rules);
         this.numberOfVisibleStaffLines = numberOfStaffLines;
         this.activeRhythm = new Array(this.numberOfVisibleStaffLines);
         this.activeKeys = new Array(this.numberOfVisibleStaffLines);
@@ -138,6 +143,13 @@ export class MusicSystemBuilder {
                 // TODO: consider multirest. then the next graphical measure may not exist. but there shouldn't be hidden changes here.
                 nextSourceMeasure = nextGraphicalMeasures[0]?.parentSourceMeasure;
                 if (nextSourceMeasure?.hasBeginInstructions()) {
+                    // Drop the instructions of an earlier look-ahead: a measure that didn't fit is laid out again in the next
+                    //   system and looks ahead at the same measure again, which would get its instructions twice. The reset
+                    //   keeps the clef the look-ahead set (InitiallyActiveClef). It relies on the look-ahead only adding
+                    //   begin instructions.
+                    for (const nextMeasure of nextGraphicalMeasures) {
+                        nextMeasure?.resetLayout();
+                    }
                     nextMeasureBeginInstructionWidth += this.addBeginInstructions(nextGraphicalMeasures, false, false);
                 }
             }
@@ -424,10 +436,11 @@ export class MusicSystemBuilder {
                 }
             }
         }
+        const scales: number[] = staffList.map((staff: Staff): number => staff.getEffectiveScale(this.rules));
         let yOffsetSum: number = 0;
         for (let i: number = 0; i < staffList.length; i++) {
             this.addStaffLineToMusicSystem(musicSystem, yOffsetSum, staffList[i]);
-            yOffsetSum += this.rules.StaffHeight;
+            yOffsetSum += musicSystem.StaffLines[musicSystem.StaffLines.length - 1].RulesStaffHeight;
             if (i + 1 < staffList.length) {
                 let yOffset: number = 0;
                 if (this.leadSheet && !multiLyrics) {
@@ -439,6 +452,8 @@ export class MusicSystemBuilder {
                         yOffset = this.rules.StaffDistance;
                     }
                 }
+                // the distance takes the larger scale of the two staves
+                yOffset *= Math.max(scales[i], scales[i + 1]);
                 yOffsetSum += yOffset;
             }
         }
@@ -463,14 +478,15 @@ export class MusicSystemBuilder {
             boundingBox.RelativePosition = relativePosition;
             boundingBox.BorderLeft = 0.0;
             boundingBox.BorderTop = 0.0;
-            boundingBox.BorderBottom = this.rules.StaffHeight;
+            const staffHeight: number = staffLine.RulesStaffHeight; // not StaffHeight, which differs for TAB
+            boundingBox.BorderBottom = staffHeight;
             for (let i: number = 0; i < 5; i++) {
                 const start: PointF2D = new PointF2D();
                 start.x = 0.0;
-                start.y = i * this.rules.StaffHeight / 4;
+                start.y = i * staffHeight / 4;
                 const end: PointF2D = new PointF2D();
                 end.x = staffLine.PositionAndShape.Size.width;
-                end.y = i * this.rules.StaffHeight / 4;
+                end.y = i * staffHeight / 4;
                 if (this.leadSheet) {
                     start.y = end.y = 0;
                 }
@@ -608,8 +624,35 @@ export class MusicSystemBuilder {
             );
             totalBeginInstructionLengthX = Math.max(totalBeginInstructionLengthX, beginInstructionLengthX);
         }
-        staves[0].formatBegModifiers(staves); // x-align notes / beginning modifiers like time signatures, e.g. for transposing instruments
+        // x-align notes / beginning modifiers like time signatures, e.g. for transposing instruments
+        totalBeginInstructionLengthX += this.alignBeginModifiers(staves, totalBeginInstructionLengthX);
         return totalBeginInstructionLengthX;
+    }
+
+    /**
+     * Aligns the begin modifiers of a measure column's staves with the patched Stave.formatBegModifiers().
+     * With a scaled staff, formatBegModifiers() aligns the note starts before it moves the time signatures right, so a wider
+     * time signature can reach past the note start (e.g. 3+2+2 at scale 2). So this formats the staves again and aligns
+     * their note starts at the furthest right one.
+     * @param staves the VF.Staves of the column's measures
+     * @param reservedWidth the column's begin instructions width so far, in units
+     * @returns the units the aligned note start adds beyond reservedWidth and the staves' own note starts. 0 without a scaled staff.
+     */
+    protected alignBeginModifiers(staves: any[], reservedWidth: number): number {
+        if (!this.hasScaledStaff) {
+            staves[0].formatBegModifiers(staves);
+            return 0;
+        }
+        // getNoteStartX() formats the stave, as formatBegModifiers() would
+        const ownNoteStart: number = VexFlowStaffScale.getNoteStartOffset(staves);
+        staves[0].formatBegModifiers(staves);
+        for (const stave of staves) {
+            stave.format(); // after a time signature moved right
+        }
+        const noteStart: number = VexFlowStaffScale.getNoteStartOffset(staves);
+        VexFlowStaffScale.setNoteStartOffset(staves, noteStart);
+        // e.g. a column without begin instructions reserves nothing for its begin barline
+        return Math.max(0, (noteStart - Math.max(ownNoteStart, reservedWidth * unitInPixels)) / unitInPixels);
     }
 
     /**
@@ -845,13 +888,15 @@ export class MusicSystemBuilder {
                 }
                 extraMeasures.push(CollectionUtil.last(staffLines[visStaffIdx].Measures));
             }
-            const beginInstructionsWidth: number = Math.max(...extraMeasures.map((measure: GraphicalMeasure) => measure.beginInstructionsWidth));
+            let beginInstructionsWidth: number = Math.max(...extraMeasures.map((measure: GraphicalMeasure): number => measure.beginInstructionsWidth));
+            // Their time signatures align, like those of a regular measure column (see addBeginInstructions()), e.g. after keys of different widths.
+            const staves: any[] = extraMeasures.map((measure: GraphicalMeasure): any => (measure as any).getVFStave()); // VF.Stave, as VexFlowMeasure
+            const alignmentWidth: number = this.alignBeginModifiers(staves, beginInstructionsWidth);
+            beginInstructionsWidth += alignmentWidth;
+            maxMeasureWidth += alignmentWidth;
             for (const measure of extraMeasures) {
                 measure.beginInstructionsWidth = beginInstructionsWidth;
             }
-            // Their time signatures align, like those of a regular measure column (see addBeginInstructions()), e.g. after keys of different widths.
-            const staves: any[] = extraMeasures.map((measure: GraphicalMeasure) => (measure as any).getVFStave()); // VF.Stave, as VexFlowMeasure
-            staves[0].formatBegModifiers(staves);
             this.currentSystemParams.systemMeasures.push({
                 beginLine: SystemLinesEnum.None,
                 endLine: SystemLinesEnum.None,
@@ -874,7 +919,7 @@ export class MusicSystemBuilder {
         }
         measure.PositionAndShape.BorderLeft = 0.0;
         measure.PositionAndShape.BorderTop = 0.0;
-        measure.PositionAndShape.BorderBottom = this.rules.StaffHeight;
+        measure.PositionAndShape.BorderBottom = measure.ParentStaffLine.RulesStaffHeight;
         const width: number = this.rules.MeasureLeftMargin + measure.beginInstructionsWidth + this.rules.MeasureRightMargin;
         measure.PositionAndShape.BorderRight = width;
         // Set minimumStaffEntriesWidth so stretchMusicSystem uses a correct value (not -1 from the constructor):
@@ -1298,10 +1343,13 @@ export class MusicSystemBuilder {
                     const distance: number = bottomLineValue - skylineValue;
                     maxDistance = Math.max(distance, maxDistance);
                 }
+                const upperStaffLine: StaffLine = musicSystem.StaffLines[i];
+                const lowerStaffLine: StaffLine = musicSystem.StaffLines[i + 1];
                 // 2. Add user defined distance between sky bottom line
-                maxDistance += this.rules.MinSkyBottomDistBetweenStaves;
+                maxDistance += this.rules.MinSkyBottomDistBetweenStaves * Math.max(upperStaffLine.Scale, lowerStaffLine.Scale);
                 // 3. Take the maximum between previous value and user defined value for staff line minimum distance
-                maxDistance = Math.max(maxDistance, this.rules.StaffHeight + this.rules.MinimumStaffLineDistance);
+                maxDistance = Math.max(maxDistance, upperStaffLine.RulesStaffHeight +
+                    this.rules.MinimumStaffLineDistance * Math.max(upperStaffLine.Scale, lowerStaffLine.Scale));
                 if (this.rules.SnapStafflinesToCrispPixels) {
                     // Round to whole pixels (0.1 units): all stafflines of the system then share the same
                     // sub-pixel phase, which calculateMusicSystemsRelativePositions snaps to crisp

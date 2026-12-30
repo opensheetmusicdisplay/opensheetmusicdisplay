@@ -283,6 +283,7 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
         }*/
 
         // 2) create second outer curve to create a thickness for the curve:
+        //   a line thickness, so it doesn't scale with the staff
         if (graphicalSlur.placement === PlacementEnum.Above) {
             p1.y -= 0.05;
             p2.y -= 0.3;
@@ -476,10 +477,11 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
         }
 
         // stroke dimensions (in units):
-        const strokeThickness: number = this.rules.TremoloBetweenNotesStrokeThickness;
-        const strokePeriod: number = strokeThickness + this.rules.TremoloBetweenNotesStrokeGap;
-        const totalStrokesHeight: number = tremolo.strokes * strokeThickness + (tremolo.strokes - 1) * this.rules.TremoloBetweenNotesStrokeGap;
-        const yPadding: number = this.rules.TremoloBetweenNotesYPadding;
+        const scale: number = measure.getStaffScale(this.rules);
+        const strokeThickness: number = this.rules.TremoloBetweenNotesStrokeThickness * scale;
+        const strokePeriod: number = strokeThickness + this.rules.TremoloBetweenNotesStrokeGap * scale;
+        const totalStrokesHeight: number = tremolo.strokes * strokeThickness + (tremolo.strokes - 1) * this.rules.TremoloBetweenNotesStrokeGap * scale;
+        const yPadding: number = this.rules.TremoloBetweenNotesYPadding * scale;
 
         // calculate the anchor points of the line on which the strokes are centered (in pixels):
         let startXPx: number;
@@ -506,7 +508,7 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
             const stopInnerNoteheadY: number = direction === 1 ? Math.min(...stopYs) : Math.max(...stopYs);
             // measure the free stem region from the notehead's outer edge (~0.5 units from its center),
             //   so that the strokes get equal visual clearance from notehead and stem tip:
-            const noteheadEdgeOffsetPx: number = direction * 0.5 * unitInPixels;
+            const noteheadEdgeOffsetPx: number = direction * 0.5 * unitInPixels * scale;
             const startTipY: number = vfStartNote.getStemExtents().topY / unitInPixels;
             const stopTipY: number = vfStopNote.getStemExtents().topY / unitInPixels;
             const startNoteheadEdgeY: number = (startInnerNoteheadY - noteheadEdgeOffsetPx) / unitInPixels;
@@ -541,11 +543,11 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
         const rightX: number = stopXPx / unitInPixels;
         const availableSpace: number = rightX - leftX;
         let strokeLength: number = Math.min(
-            availableSpace - 2 * this.rules.TremoloBetweenNotesXPadding,
+            availableSpace - 2 * this.rules.TremoloBetweenNotesXPadding * scale,
             availableSpace * this.rules.TremoloBetweenNotesMaxLengthFactor);
-        const minimumStrokeLength: number = 1.0;
-        strokeLength = Math.max(strokeLength, Math.min(minimumStrokeLength, availableSpace - 0.2)); // tight layout: allow less padding
-        if (strokeLength < 0.5) {
+        const minimumStrokeLength: number = 1.0 * scale;
+        strokeLength = Math.max(strokeLength, Math.min(minimumStrokeLength, availableSpace - 0.2 * scale)); // tight layout: allow less padding
+        if (strokeLength < 0.5 * scale) {
             log.debug("VexFlowMusicSheetDrawer.drawTremoloBetweenTwoNotes: not enough horizontal space to draw tremolo strokes.");
             return strokeId;
         }
@@ -556,7 +558,7 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
         // vertical center of the strokes at start and stop (in units), with the slant (vertical rise/fall) limited:
         const yMiddle: number = (startYPx + stopYPx) / 2 / unitInPixels;
         let slant: number = (stopYPx - startYPx) / unitInPixels;
-        const maxSlant: number = this.rules.TremoloBetweenNotesMaxSlant;
+        const maxSlant: number = this.rules.TremoloBetweenNotesMaxSlant * scale;
         if (Math.abs(slant) > maxSlant) {
             slant = Math.sign(slant) * maxSlant;
         }

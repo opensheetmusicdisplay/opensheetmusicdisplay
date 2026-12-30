@@ -83,7 +83,8 @@ export class Dot extends Modifier {
       prev_dotted_space = line + half_shiftY;
 
       dot.setXShift(dot_shift);
-      dot_shift += dot.getWidth() + dot_spacing; // spacing
+      // VexFlowPatch: scale the space between dots with the staff
+      dot_shift += dot.getWidth() + dot_spacing * note.getStaffScale(); // spacing
       x_width = (dot_shift > x_width) ? dot_shift : x_width;
       last_line = line;
       last_note = note;

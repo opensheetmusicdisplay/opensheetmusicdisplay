@@ -44,7 +44,8 @@ export class StaveSection extends StaveModifier {
     if (width < 18) width = 18;
     const height = text_height + this.font.size / 10; // font.size / 10: padding
     //  Seems to be a good default y
-    let y = stave.getYForTopText(3) + 19 - (height * 1.15) + this.shift_y;
+    // VexFlowPatch: system-level mark, see Stave.getYForTopTextUnscaled()
+    let y = stave.getYForTopTextUnscaled(3) + 19 - (height * 1.15) + this.shift_y;
     // VexFlowPatch: shift the section up so its box bottom doesn't exceed the clearance line (e.g. to sit above a chord
     //   symbol). minBottomY is given relative to the top stave line (getYForLine(0)), since the caller (OSMD) doesn't
     //   know the final absolute stave y when it computes the clearance.
