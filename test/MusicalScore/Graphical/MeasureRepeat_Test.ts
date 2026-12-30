@@ -736,3 +736,188 @@ describe("Measure repeat presentation: edge cases", () => {
         expect(staffLine.GraphicalSlurs.length, "the hidden slur is never constructed").to.equal(0);
     });
 });
+
+/** Files may store the bars under a measure repeat as whole-bar rests. They are played, so they can't become part of a
+ *  generated multiple rest measure (EngravingRules.AutoGenerateMultipleRestMeasuresFromRestMeasures). */
+describe("Measure repeat presentation: repeated bars stored as rests", () => {
+    let container: HTMLElement;
+    let osmd: OpenSheetMusicDisplay;
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        container.style.width = "1800px";
+        document.body.appendChild(container);
+        osmd = TestUtils.createOpenSheetMusicDisplay(container);
+    });
+    afterEach(() => {
+        osmd.clear();
+        container.remove();
+    });
+
+    const rest: string = "<note><rest measure=\"yes\"/><duration>4</duration></note>";
+    const notes: string = "<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note>";
+    function repeat(type: string, measures: number | string = ""): string {
+        return `<attributes><measure-style><measure-repeat type="${type}">${measures}</measure-repeat></measure-style></attributes>`;
+    }
+    /** A repeat of a `measures`-bar pattern, stored as `count` whole-bar rests. */
+    function repeated(measures: number, count: number = measures): string[] {
+        return [repeat("start", measures) + rest, ...new Array(count - 1).fill(rest)];
+    }
+    const stop: string = repeat("stop");
+
+    async function load(...parts: string[][]): Promise<void> {
+        const xml: string = `<?xml version="1.0"?><score-partwise version="4.0"><part-list>
+            ${parts.map((_, part): string => `<score-part id="P${part}"><part-name>Part ${part}</part-name></score-part>`).join("")}
+            </part-list>${parts.map((partBars, part): string => `<part id="P${part}">${partBars.map((bar, index): string =>
+                `<measure number="${index + 1}">${index === 0 ? `<attributes><divisions>1</divisions>
+                <time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>` : ""
+                }${bar}</measure>`).join("")}</part>`).join("")}</score-partwise>`;
+        await osmd.load(new DOMParser().parseFromString(xml, "text/xml"));
+        osmd.render();
+    }
+
+    /** One token per bar of a staff: "n" written notes, "r" a written bar of rest, "%" under a repeat sign,
+     *  "R3" a multiple rest of 3 bars, followed by "_" for each further bar of it. */
+    function bars(staffIndex: number = 0): string {
+        return osmd.Sheet.SourceMeasures.map((sourceMeasure, index): string => {
+            if (sourceMeasure.isReducedToMultiRest) {
+                return sourceMeasure.multipleRestMeasureNumber > 1 ? "_" : `R${sourceMeasure.multipleRestMeasures}`;
+            }
+            const measure: GraphicalMeasure = osmd.GraphicSheet.MeasureList[index].find(
+                (candidate: GraphicalMeasure): boolean => candidate?.ParentStaff.idInMusicSheet === staffIndex);
+            if (measure.NotesAreAbbreviated) {
+                return "%";
+            }
+            return measure.staffEntries.every((entry): boolean => entry.sourceStaffEntry.hasOnlyRests) ? "r" : "n";
+        }).join(" ");
+    }
+
+    function signs(): number {
+        return container.querySelectorAll(".vf-measure-repeat").length;
+    }
+
+    /** Repeats of 1 (two in a row), 2 and 4 bars, each followed by three bars of rest, with two more before the first. */
+    const allLengths: string[] = [
+        notes, rest, rest, notes, ...repeated(1, 2), stop + rest, rest, rest,
+        notes, notes, ...repeated(2), stop + rest, rest, rest,
+        notes, notes, notes, notes, ...repeated(4), stop + rest, rest, rest, notes,
+    ];
+    const allLengthsDrawn: string = "n R2 _ n % % R3 _ _ n n % % R3 _ _ n n n n % % % % R3 _ _ n";
+
+    it("draws signs for one-, two- and four-bar repeats, and merges the bars of rest around them", async () => {
+        await load(allLengths);
+        expect(bars()).to.equal(allLengthsDrawn);
+        expect(signs()).to.equal(4);
+        osmd.updateGraphic();
+        osmd.render();
+        expect(bars(), "after updateGraphic()").to.equal(allLengthsDrawn);
+    });
+
+    it("merges the bars as stored with RenderMeasureRepeats off, following a change of it in render()", async () => {
+        const merged: string = "n R2 _ n R5 _ _ _ _ n n R5 _ _ _ _ n n n n R7 _ _ _ _ _ _ n";
+        await load(allLengths);
+        for (const enabled of [false, true, false]) {
+            osmd.EngravingRules.RenderMeasureRepeats = enabled;
+            osmd.render();
+            expect(bars(), `enabled: ${enabled}`).to.equal(enabled ? allLengthsDrawn : merged);
+            expect(signs(), `enabled: ${enabled}`).to.equal(enabled ? 4 : 0);
+        }
+    });
+
+    it("keeps the bars of a pattern one by one, so that the sign referring to it is drawn", async () => {
+        await load([rest, rest, notes, rest, rest, notes, ...repeated(4), stop + notes]);
+        expect(bars()).to.equal("R2 _ n r r n % % % % n");
+        expect(signs()).to.equal(1);
+
+        // also when the file stores the repeated bars as notes: merged, the pattern's rests would leave the sign out
+        await load([notes, rest, rest, repeat("start", 2) + notes, notes, stop + notes]);
+        expect(bars(), "stored as notes").to.equal("n r r % % n");
+        expect(signs(), "stored as notes").to.equal(1);
+    });
+
+    it("keeps the bars of a repeat in one of several staves, unless that instrument is hidden", async () => {
+        const other: string[] = [rest, rest, rest, rest, rest, rest, rest, rest];
+        const repeating: string[] = [rest, rest, notes, ...repeated(1, 2), stop + rest, rest, rest];
+        await load(other, repeating);
+        const shown: string = "R2 _ r r r R3 _ _";
+        expect(bars(0), "other staff").to.equal(shown);
+        expect(bars(1), "repeating staff").to.equal("R2 _ n % % R3 _ _");
+        expect(signs()).to.equal(2);
+
+        osmd.Sheet.Instruments[1].Visible = false;
+        osmd.render();
+        expect(bars(0), "hidden").to.equal("R8 _ _ _ _ _ _ _");
+        osmd.Sheet.Instruments[1].Visible = true;
+        osmd.render();
+        expect(bars(0), "shown again").to.equal(shown);
+        expect(signs(), "shown again").to.equal(2);
+    });
+
+    it("ends a repeat with the next declaration, or with the piece", async () => {
+        // a two-bar repeat straight after a one-bar repeat, without a stop between them, and none at the end
+        await load([rest, rest, notes, notes, ...repeated(1, 2), ...repeated(2, 4)]);
+        expect(bars()).to.equal("R2 _ n n % % % % % %");
+        expect(signs()).to.equal(4);
+    });
+
+    it("keeps the bars of a repeat written out one by one where its sign can't be drawn", async () => {
+        // over a system break
+        await load([notes, notes, repeat("start", 2) + rest, "<print new-system=\"yes\"/>" + rest, stop + rest, rest, rest]);
+        osmd.EngravingRules.NewSystemAtXMLNewSystemAttribute = true;
+        osmd.updateGraphic();
+        osmd.render();
+        expect(osmd.GraphicSheet.MusicPages[0].MusicSystems.length).to.equal(2);
+        expect(bars(), "system break").to.equal("n n r r R3 _ _");
+
+        // a unit cut short by the stop, after a complete one
+        await load([notes, notes, notes, notes, ...repeated(4, 6), stop + rest, rest]);
+        expect(bars(), "incomplete unit").to.equal("n n n n % % % % r r R2 _");
+
+        // not even one complete unit, cut short by the stop or by the end of the piece: no sign refers to the bars before it
+        await load([rest, rest, rest, rest, ...repeated(4, 2), stop + rest, rest]);
+        expect(bars(), "cut short by the stop").to.equal("R4 _ _ _ r r R2 _");
+        await load([rest, rest, rest, rest, ...repeated(4, 2)]);
+        expect(bars(), "cut short by the end").to.equal("R4 _ _ _ r r");
+
+        // less than one unit before the repeat: nothing to repeat, and the bars of rest before it still merge
+        await load([rest, rest, ...repeated(4), stop + rest, rest]);
+        expect(bars(), "no pattern").to.equal("R2 _ r r r r R2 _");
+
+        // a clef change at the start of the unit
+        await load([notes, repeat("start", 1) + "<attributes><clef><sign>F</sign><line>4</line></clef></attributes>" + rest,
+            rest, stop + rest, rest]);
+        expect(bars(), "clef change").to.equal("n r % R2 _");
+    });
+
+    it("ends a repeat at a declaration that the renderer takes for none, and merges the bars from there on", async () => {
+        // an unsupported length (see InstrumentReader)
+        await load([notes, notes, ...repeated(2), ...repeated(3), stop + rest, rest]);
+        expect(bars(), "unsupported length").to.equal("n n % % R5 _ _ _ _");
+        expect(signs(), "unsupported length").to.equal(1);
+
+        // a stop and a new start in the same bar
+        await load([notes, ...repeated(1, 2), stop + repeat("start", 1) + rest, rest, stop + rest]);
+        expect(bars(), "stop and start").to.equal("n % % R3 _ _");
+        expect(signs(), "stop and start").to.equal(2);
+    });
+
+    it("keeps the bars apart when the draw range starts or ends inside a repeat", async () => {
+        await load([notes, notes, ...repeated(2, 4), stop + rest, rest, rest]);
+        const full: string = "n n % % % % R3 _ _";
+        expect(bars()).to.equal(full);
+        // starting inside the first unit, and ending inside the second: the cut units stay written out
+        osmd.setOptions({ drawFromMeasureNumber: 4 });
+        osmd.render();
+        expect(container.querySelector("#osmd-m3-0"), "first drawn bar").to.not.equal(null);
+        // (the second unit too: its pattern begins before the draw range)
+        expect(bars()).to.equal("n n r r r r R3 _ _");
+        expect(signs()).to.equal(0);
+        osmd.setOptions({ drawFromMeasureNumber: 1, drawUpToMeasureNumber: 5 });
+        osmd.render();
+        expect(signs()).to.equal(1);
+        expect(bars().split(" ").slice(0, 6).join(" "), "up to bar 6").to.equal("n n % % r r");
+        osmd.setOptions({ drawUpToMeasureNumber: 9 });
+        osmd.render();
+        expect(bars(), "full again").to.equal(full);
+    });
+});
