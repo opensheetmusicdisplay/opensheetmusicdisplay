@@ -5338,6 +5338,9 @@ export abstract class MusicSheetCalculator {
                     }
                 }
                 for (let k: number = 0; k < sourceMeasure.StaffLinkedExpressions[j].length; k++) {
+                    if (staffIndexToUse !== j && sourceMeasure.StaffLinkedExpressions[j][k].UnknownList[0]?.isDynamicText) {
+                        continue; // hidden with its dynamic
+                    }
                     if ((sourceMeasure.StaffLinkedExpressions[j][k].MoodList.length > 0) ||
                         (sourceMeasure.StaffLinkedExpressions[j][k].UnknownList.length > 0)) {
                         this.calculateMoodAndUnknownExpression(sourceMeasure.StaffLinkedExpressions[j][k], i, staffIndexToUse);

@@ -17,6 +17,8 @@ export class UnknownExpression extends AbstractExpression {
     private staffNumber: number;
     public fontStyle: FontStyles;
     public defaultYXml: number;
+    /** Whether this is text of a `<dynamics>` element, which stays with that dynamic's staff. */
+    public isDynamicText: boolean;
 
     public get Label(): string {
         return this.label;
