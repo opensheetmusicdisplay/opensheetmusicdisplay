@@ -13,6 +13,8 @@ export class GraphicalChordSymbolContainer extends GraphicalObject {
     private chordSymbolContainer: ChordSymbolContainer;
     private graphicalLabel: GraphicalLabel;
     private rules: EngravingRules;
+    /** For an alternate chord symbol: the chord symbol it is stacked on, at the same x position. */
+    public StackedOn: GraphicalChordSymbolContainer;
     /** The parent bounding box before the first layout calculation, see resetPosition(). */
     private initialParent: BoundingBox;
     /** The relative position before the first layout calculation, see resetPosition(). */

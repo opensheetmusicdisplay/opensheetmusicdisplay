@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <work><work-title>Alternate chord symbols</work-title></work>
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef></attributes>
+      <harmony><root><root-step>D</root-step></root><kind text="m7">minor-seventh</kind></harmony>
+      <harmony type="alternate"><root><root-step>B</root-step></root><kind text="m7">minor-seventh</kind></harmony>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+      <harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+      <harmony type="alternate"><root><root-step>F</root-step><root-alter>1</root-alter></root><kind text="m7b5">half-diminished</kind></harmony>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+      <harmony><root><root-step>G</root-step></root><kind text="7">dominant</kind></harmony>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+      <harmony type="alternate"><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+      <harmony type="alternate"><root><root-step>E</root-step></root><kind text="m">minor</kind></harmony>
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>8</duration><type>whole</type></note>
+    </measure>
+    <measure number="3">
+      <harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony>
+      <harmony type="alternate"><root><root-step>D</root-step></root><kind text="m7">minor-seventh</kind></harmony>
+      <note><rest measure="yes"/><duration>8</duration></note>
+    </measure>
+    <measure number="4">
+      <harmony placement="below"><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+      <harmony type="alternate" placement="below"><root><root-step>A</root-step></root><kind text="m">minor</kind></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><type>half</type></note>
+      <harmony><root><root-step>G</root-step></root><kind text="7">dominant</kind></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><type>half</type></note>
+    </measure>
+    <measure number="5">
+      <harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+      <harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><type>half</type></note>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <harmony type="alternate"><root><root-step>E</root-step></root><kind text="m">minor</kind><offset>2</offset></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><type>half</type></note>
+    </measure>
+    <measure number="6">
+      <note><rest measure="yes"/><duration>8</duration></note>
+      <backup><duration>4</duration></backup>
+      <harmony><root><root-step>D</root-step></root><kind text="m7">minor-seventh</kind></harmony>
+      <harmony type="alternate"><root><root-step>B</root-step></root><kind text="m7">minor-seventh</kind></harmony>
+      <forward><duration>4</duration></forward>
+    </measure>
+    <measure number="7">
+      <harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+      <harmony type="alternate"><root><root-step>F</root-step></root><kind text="9">dominant-ninth</kind><degree><degree-value>11</degree-value><degree-alter>1</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+      <harmony><root><root-step>D</root-step></root><kind text="">major</kind></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+      <harmony><root><root-step>E</root-step></root><kind text="">major</kind></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+    </measure>
+    <measure number="8">
+      <harmony><root><root-step>F</root-step></root><kind text="9">dominant-ninth</kind><degree><degree-value>11</degree-value><degree-alter>1</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <harmony type="alternate"><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>8</duration><type>whole</type></note>
+    </measure>
+    <measure number="9">
+      <note><rest measure="yes"/><duration>8</duration></note>
+      <backup><duration>6</duration></backup>
+      <harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+      <harmony type="alternate"><root><root-step>F</root-step></root><kind text="9">dominant-ninth</kind><degree><degree-value>11</degree-value><degree-alter>1</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <forward><duration>1</duration></forward>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <forward><duration>5</duration></forward>
+    </measure>
+    <measure number="10">
+      <harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony>
+      <harmony type="alternate"><root><root-step>F</root-step></root><kind text="">major</kind></harmony>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><rest measure="yes"/><duration>8</duration></note>
+    </measure>
+    <measure number="11">
+      <harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><rest measure="yes"/><duration>8</duration></note>
+    </measure>
+    <measure number="12">
+      <harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony>
+      <harmony type="alternate"><root><root-step>F</root-step></root><kind text="9">dominant-ninth</kind><degree><degree-value>11</degree-value><degree-alter>1</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>8</duration><type>whole</type></note>
+    </measure>
+  </part>
+</score-partwise>

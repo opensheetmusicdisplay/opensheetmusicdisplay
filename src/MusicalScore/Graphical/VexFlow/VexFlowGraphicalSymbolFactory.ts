@@ -213,10 +213,15 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
         const rules: EngravingRules = graphicalStaffEntry.parentMeasure.parentSourceMeasure.Rules; // TODO undefined sometimes
         let xShift: number = 0;
         const chordSymbolSpacing: number = rules.ChordSymbolXSpacing;
+        // the chord symbol that alternate chord symbols are stacked on, and its xShift
+        let stackBase: GraphicalChordSymbolContainer;
+        let stackXShift: number = 0;
         for (const chordSymbolContainer of sourceStaffEntry.ChordContainers) {
             if (!chordSymbolContainer) { // undefined
                 continue;
             }
+            const isStacked: boolean = chordSymbolContainer.IsAlternate &&
+                stackBase?.GetChordSymbolContainer.Offset === chordSymbolContainer.Offset;
             let parentBbox: BoundingBox = graphicalStaffEntry.PositionAndShape;
             const wholeRestNote: GraphicalNote = graphicalStaffEntry.graphicalVoiceEntries[0]?.notes[0];
             if (graphicalStaffEntry.graphicalVoiceEntries.length === 1 &&
@@ -228,8 +233,10 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
                 // whole measure rests: position at start of measure instead of middle like the rest note
                 // xShift -= graphicalStaffEntry.PositionAndShape.RelativePosition.x; // unfortunately relative x is 0 here
                 parentBbox = graphicalStaffEntry.parentMeasure.PositionAndShape;
-                xShift += graphicalStaffEntry.parentMeasure.beginInstructionsWidth;
-                xShift += rules.ChordSymbolWholeMeasureRestXOffset; // margin to start of measure / bar
+                if (!isStacked) { // a stacked one takes no space of its own
+                    xShift += graphicalStaffEntry.parentMeasure.beginInstructionsWidth;
+                    xShift += rules.ChordSymbolWholeMeasureRestXOffset; // margin to start of measure / bar
+                }
             }
             const graphicalChordSymbolContainer: GraphicalChordSymbolContainer =
               new GraphicalChordSymbolContainer(chordSymbolContainer,
@@ -251,13 +258,21 @@ export class VexFlowGraphicalSymbolFactory implements IGraphicalSymbolFactory {
             if (graphicalLabel.PositionAndShape.Size.width < rules.ChordSymbolExtraXShiftWidthThreshold) {
                 extraXShiftForShortChordSymbols = rules.ChordSymbolExtraXShiftForShortChordSymbols;
             }
-            graphicalLabel.PositionAndShape.RelativePosition.x += xShift + extraXShiftForShortChordSymbols;
+            if (isStacked) {
+                graphicalChordSymbolContainer.StackedOn = stackBase;
+                graphicalLabel.PositionAndShape.RelativePosition.x = stackBase.GraphicalLabel.PositionAndShape.RelativePosition.x;
+            } else {
+                graphicalLabel.PositionAndShape.RelativePosition.x += xShift + extraXShiftForShortChordSymbols;
+                stackBase = graphicalChordSymbolContainer;
+                stackXShift = xShift;
+            }
             graphicalLabel.setLabelPositionAndShapeBorders();
             // TODO check for available space until next staffEntry or chord symbol? (x direction)
             graphicalChordSymbolContainer.PositionAndShape.calculateBoundingBox();
             graphicalStaffEntry.graphicalChordContainers.push(graphicalChordSymbolContainer);
 
-            xShift += graphicalLabel.PositionAndShape.Size.width + chordSymbolSpacing;
+            // the next chord symbol goes after the widest one of the stack
+            xShift = Math.max(xShift, stackXShift + graphicalLabel.PositionAndShape.Size.width + chordSymbolSpacing);
         }
     }
 
