@@ -82,6 +82,7 @@ add stem_up_y_shift and stem_down_y_shift to shift notehead (independent of stem
 
 noteheadparentheses.js (new file, vexflow 4 has a Parenthesis modifier):
 parentheses around noteheads (<notehead parentheses="yes">), one pair around marked chord notes next to each other
+measure ledger lines at glyph_font_scale, matching StaveNote.drawLedgerLines(), including grace and cue notes
 
 ornament.js (custom addition):
 respect Modifier.Position.BELOW in draw() (placement="below" in MusicXML)

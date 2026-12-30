@@ -192,7 +192,7 @@ describe("Notehead parentheses", () => {
         expect(leftHidden.x + leftHidden.width).to.be.at.most(ledgers(rerendered).x + 0.01);
     });
 
-    it("goes around the ledger lines of a grace note second, which are as wide as a full size note's", async () => {
+    it("fits the scaled ledger lines of a grace note second", async () => {
         await render("test_notehead_parentheses.musicxml");
 
         // measure 12: a grace note second B3-C4, with a ledger line across both columns
@@ -200,6 +200,7 @@ describe("Notehead parentheses", () => {
         const right: DOMRect = parenthesesBoxes(grace)[1];
         const ledger: DOMRect = (container.querySelector(`[id="vf-${grace.getAttribute("id")}ledgers"]`) as SVGGElement).getBBox() as DOMRect;
         expect(right.x).to.be.at.least(ledger.x + ledger.width - 0.01);
+        expect(right.x).to.be.at.most(ledger.x + ledger.width + 1);
     });
 
     it("keeps dots clear of a pair around a slash head on ledger lines", async () => {

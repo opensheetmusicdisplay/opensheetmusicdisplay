@@ -24,15 +24,11 @@ export class NoteheadParentheses extends Modifier {
     const customHeads = parentheses.flatMap(parenthesis => parenthesis.getNote().note_heads.filter(head => head.custom_glyph)
       .map(head => ({ edges: parenthesis.getHeadEdges(head, 0), glyphWidth: parenthesis.getNote().getGlyphWidth() })));
     const left = width + Math.max(0, ...customHeads.map(({ edges }) => -edges.left));
-    // a slash head, and the ledger lines of a grace note, are wider than the space the note has for its heads
+    // a slash head is wider than the space the note has for its heads
     const right = width + Math.max(0, ...customHeads.map(({ edges, glyphWidth }) => edges.right - glyphWidth),
       ...parentheses.map(parenthesis => {
       const note = parenthesis.getNote();
-      const slash = note.note_heads.some(head => head.note_type === 's') ? Flow.SLASH_NOTEHEAD_WIDTH - note.getGlyphWidth() : 0;
-      // two columns of ledger lines next to a second
-      const columns = note.note_heads.some(head => head.isDisplaced()) ? 2 : 1;
-      const ledger = parenthesis.hasLedgerLines() ? (note.glyph.getWidth() - note.getGlyphWidth()) * columns : 0;
-      return Math.max(slash, ledger);
+      return note.note_heads.some(head => head.note_type === 's') ? Flow.SLASH_NOTEHEAD_WIDTH - note.getGlyphWidth() : 0;
     }));
     state.left_shift += left;
     // also enough next to a displaced head: StaveNote.preFormat() and Dot.draw() make room for it or for a flag
@@ -103,7 +99,7 @@ export class NoteheadParentheses extends Modifier {
   }
 
   // The ends of the note's ledger line on this line, without the part sticking out of the heads (see getGap()), or undefined.
-  //   As in StaveNote.drawLedgerLines(), which gives a grace note's ledger lines the width of a full size note's.
+  //   Use the same scaled width as StaveNote.drawLedgerLines().
   getLedgerLine(line) {
     if (line > 0 && line < 6) return undefined;
     const heads = this.note.note_heads.filter(head => line > 0 ? head.getLine() >= line : head.getLine() <= line);
@@ -111,7 +107,7 @@ export class NoteheadParentheses extends Modifier {
 
     const normal = heads.some(head => !head.isDisplaced());
     const displaced = heads.find(head => head.isDisplaced());
-    const width = this.note.glyph.getWidth();
+    const width = this.note.glyph.getWidth(this.note.render_options.glyph_font_scale);
     const normalX = this.note.getNoteHeadBeginX();
     const displacedX = displaced && this.getHeadX(displaced);
     let left = normal ? normalX : displacedX;
