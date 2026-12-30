@@ -35,6 +35,7 @@ import { BoundingBox } from "./BoundingBox";
 import { Instrument } from "../Instrument";
 import { GraphicalLabel } from "./GraphicalLabel";
 import { TextAlignmentEnum } from "../../Common/Enums/TextAlignment";
+import { InstantaneousDynamicExpression } from "../VoiceData/Expressions/InstantaneousDynamicExpression";
 import { VerticalGraphicalStaffEntryContainer } from "./VerticalGraphicalStaffEntryContainer";
 import { KeyInstruction } from "../VoiceData/Instructions/KeyInstruction";
 import { AbstractNotationInstruction } from "../VoiceData/Instructions/AbstractNotationInstruction";
@@ -964,7 +965,8 @@ export abstract class MusicSheetCalculator {
     }
 
     /**
-     * Calculate all the Mood and Unknown Expressions for a single [[MultiExpression]]: its words, drawn together in one label.
+     * Calculate all the Mood and Unknown Expressions for a single [[MultiExpression]]: its words, drawn together in one label
+     * above and one below the staff.
      * A verbal crescendo or diminuendo at the same position (e.g. "cresc.") is not part of the label: it's drawn as a dynamic
      * of its own (see calculateDynamicExpressions()).
      * @param multiExpression
@@ -972,15 +974,31 @@ export abstract class MusicSheetCalculator {
      * @param staffIndex
      */
     protected calculateMoodAndUnknownExpression(multiExpression: MultiExpression, measureIndex: number, staffIndex: number): void {
+        const wordsByPlacement: Map<PlacementEnum, MultiExpressionEntry[]> = new Map<PlacementEnum, MultiExpressionEntry[]>();
+        for (const entry of multiExpression.EntriesList) {
+            if (entry.expression instanceof MoodExpression || entry.expression instanceof UnknownExpression) {
+                const placement: PlacementEnum = entry.expression.Placement;
+                if (!wordsByPlacement.has(placement)) {
+                    wordsByPlacement.set(placement, []);
+                }
+                wordsByPlacement.get(placement).push(entry);
+            }
+        }
+        for (const wordsEntries of wordsByPlacement.values()) {
+            this.calculateWordsLabel(multiExpression, wordsEntries, measureIndex, staffIndex);
+        }
+    }
+
+    /** Calculates the label of the words of a [[MultiExpression]] that have the same placement. */
+    private calculateWordsLabel(multiExpression: MultiExpression, wordsEntries: MultiExpressionEntry[],
+                                measureIndex: number, staffIndex: number): void {
         // calculate absolute Timestamp
         const absoluteTimestamp: Fraction = multiExpression.AbsoluteTimestamp;
         const measures: GraphicalMeasure[] = this.graphicalMusicSheet.MeasureList[measureIndex];
         let relative: PointF2D = new PointF2D();
 
-        const defaultYXml: number = multiExpression.UnknownList[0]?.defaultYXml;
-        const wordsEntries: MultiExpressionEntry[] = multiExpression.EntriesList.filter((entry: MultiExpressionEntry): boolean =>
-            entry.expression instanceof MoodExpression || entry.expression instanceof UnknownExpression);
-        if (wordsEntries.length > 0) {
+        const defaultYXml: number = (wordsEntries.find((entry: MultiExpressionEntry): boolean =>
+            entry.expression instanceof UnknownExpression)?.expression as UnknownExpression)?.defaultYXml;
         let combinedExprString: string  = "";
         for (const entry of wordsEntries) {
             if (entry.prefix !== "") {
@@ -1008,7 +1026,7 @@ export abstract class MusicSheetCalculator {
         }
 
         const fontHeight: number = this.rules.UnknownTextHeight;
-        // Placement, font, color and language of the first words: the first entry (getPlacementOfFirstEntry() etc.) can be a
+        // Placement, font, color, language and alignment of the first words: the first entry (getPlacementOfFirstEntry() etc.) can be a
         //   "cresc." with a placement and font of its own.
         const firstWords: AbstractExpression = wordsEntries[0].expression;
         const placement: PlacementEnum = firstWords.Placement;
@@ -1024,7 +1042,7 @@ export abstract class MusicSheetCalculator {
                                                                 fontStyle,
                                                                 placement,
                                                                 fontHeight,
-                                                                undefined,
+                                                                firstWords.LeftAligned ? TextAlignmentEnum.LeftBottom : undefined,
                                                                 undefined,
                                                                 dashes ? this.getDashesEndXInStaffLine(dashes, staffLine) : undefined);
         graphLabel.SVGClass = "osmd-words";
@@ -1048,7 +1066,6 @@ export abstract class MusicSheetCalculator {
         //                         but MultiExpression is not an AbstractExpression.
         if (besideDynamic) {
             unknownExpression.updateSkyBottomLine(); // calculateLabel() updates the line for the labels it places
-        }
         }
     }
 
@@ -1407,6 +1424,7 @@ export abstract class MusicSheetCalculator {
         if (!this.leadSheet) {
             this.calculatedDashes.clear();
             // calculate all Instantaneous/Continuous Dynamics Expressions
+            this.keepTextOnDynamicsSide();
             this.calculateDynamicExpressions();
             // Calculate the alignment of close dynamics, before the words are placed:
             //   it moves dynamics away from the staff, where words placed before could be.
@@ -2587,9 +2605,10 @@ export abstract class MusicSheetCalculator {
     /** Returns the dashed line after the text of a graphical expression (see Dashes), undefined if it has none. */
     private getDashesOfGraphicalExpression(graphicalExpression: AbstractGraphicalExpression): Dashes {
         if (graphicalExpression instanceof GraphicalUnknownExpression) {
-            // its label combines the words of a MultiExpression (see calculateMoodAndUnknownExpression())
+            // its label combines the words of a MultiExpression with its placement (see calculateMoodAndUnknownExpression())
             for (const entry of graphicalExpression.sourceMultiExpression?.EntriesList ?? []) {
-                if ((entry.expression instanceof MoodExpression || entry.expression instanceof UnknownExpression) && entry.expression.Dashes) {
+                if ((entry.expression instanceof MoodExpression || entry.expression instanceof UnknownExpression) &&
+                    entry.expression.Placement === graphicalExpression.Placement && entry.expression.Dashes) {
                     return entry.expression.Dashes;
                 }
             }
@@ -5041,6 +5060,42 @@ export abstract class MusicSheetCalculator {
 
     //So we can track shared notes bounding boxes to avoid collision + skyline issues
     protected dynamicExpressionMap: Map<number, BoundingBox> = new Map<number, BoundingBox>();
+
+    /** Text marked "above" stays on the side of a dynamic at its time ("piu f", "f cresc.") where only one of the two was moved
+     *  below the staff (see AbstractExpression.MovedBelow): it follows the dynamic, whatever its own position says. */
+    private keepTextOnDynamicsSide(): void {
+        for (const sourceMeasure of this.graphicalMusicSheet.ParentMusicSheet.SourceMeasures) {
+            for (const multiExpressions of sourceMeasure.StaffLinkedExpressions) {
+                const dynamicsByTime: Map<number, InstantaneousDynamicExpression[]> = new Map<number, InstantaneousDynamicExpression[]>();
+                for (const multiExpression of multiExpressions) {
+                    if (multiExpression.InstantaneousDynamic) {
+                        const time: number = multiExpression.Timestamp.RealValue;
+                        dynamicsByTime.set(time, [...(dynamicsByTime.get(time) ?? []), multiExpression.InstantaneousDynamic]);
+                    }
+                }
+                for (const multiExpression of multiExpressions) {
+                    const dynamics: InstantaneousDynamicExpression[] = dynamicsByTime.get(multiExpression.Timestamp.RealValue);
+                    if (!dynamics) {
+                        continue;
+                    }
+                    const above: boolean = dynamics.some((dynamic): boolean => dynamic.Placement === PlacementEnum.Above);
+                    const moved: boolean = dynamics.some((dynamic): boolean => dynamic.MovedBelow);
+                    for (const entry of multiExpression.EntriesList) {
+                        const text: AbstractExpression = entry.expression;
+                        if (!(text instanceof MoodExpression || text instanceof UnknownExpression ||
+                            text instanceof ContinuousDynamicExpression && text.Label)) {
+                            continue; // a dynamic or wedge
+                        }
+                        if (above && text.MovedBelow) {
+                            text.Placement = PlacementEnum.Above;
+                        } else if (!above && moved && text.Placement === PlacementEnum.Above) {
+                            text.Placement = PlacementEnum.Below;
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private calculateDynamicExpressions(): void {
         const maxIndex: number = Math.min(this.graphicalMusicSheet.ParentMusicSheet.SourceMeasures.length - 1, this.rules.MaxMeasureToDrawIndex);
