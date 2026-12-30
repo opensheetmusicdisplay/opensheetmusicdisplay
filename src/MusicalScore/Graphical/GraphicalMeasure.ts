@@ -14,6 +14,7 @@ import {SystemLinesEnum} from "./SystemLinesEnum";
 import {BoundingBox} from "./BoundingBox";
 import {PointF2D} from "../../Common/DataObjects/PointF2D";
 import { CollectionUtil } from "../../Util/CollectionUtil";
+import {EngravingRules} from "./EngravingRules";
 
 /**
  * Represents a measure in the music sheet (one measure in one staff line)
@@ -39,6 +40,11 @@ export abstract class GraphicalMeasure extends GraphicalObject {
         }
 
         this.staffEntries = [];
+    }
+
+    /** This measure's staff scale: the staff's scale. 1 without a staff. */
+    public getStaffScale(rules: EngravingRules): number {
+        return this.ParentStaff?.getEffectiveScale(rules) ?? 1;
     }
 
     public parentSourceMeasure: SourceMeasure;

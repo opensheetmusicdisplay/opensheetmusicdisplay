@@ -233,12 +233,15 @@
  
    // determine the y position of the tuplet:
    getYPosition() {
+     // VexFlowPatch: scale the distances from the staff and the notes with the staff
+     const scale = this.getStaffScale();
      // offset the tuplet for any nested tuplets between
      // it and the notes:
      const nested_tuplet_y_offset =
        this.getNestedTupletCount() *
        Tuplet.NESTING_OFFSET *
-       -this.location;
+       -this.location *
+       scale;
  
      // offset the tuplet for any manual y_offset:
      const y_offset = this.options.y_offset || 0;
@@ -248,25 +251,25 @@
      const first_note = this.notes[0];
      let y_pos;
      if (this.location === Tuplet.LOCATION_TOP) {
-       y_pos = first_note.getStave().getYForLine(0) - 15;
+       y_pos = first_note.getStave().getYForLine(0) - 15 * scale; // VexFlowPatch: scaled
        // y_pos = first_note.getStemExtents().topY - 10;
  
        for (let i = 0; i < this.notes.length; ++i) {
          const top_y = this.notes[i].getStemDirection() === Stem.UP
-           ? this.notes[i].getStemExtents().topY - 10
-           : this.notes[i].getStemExtents().baseY - 20;
+           ? this.notes[i].getStemExtents().topY - 10 * scale
+           : this.notes[i].getStemExtents().baseY - 20 * scale;
  
          if (top_y < y_pos) {
            y_pos = top_y;
          }
        }
      } else {
-       y_pos = first_note.getStave().getYForLine(4) + 20;
+       y_pos = first_note.getStave().getYForLine(4) + 20 * scale;
  
        for (let i = 0; i < this.notes.length; ++i) {
          const bottom_y = this.notes[i].getStemDirection() === Stem.UP
-           ? this.notes[i].getStemExtents().baseY + 20
-           : this.notes[i].getStemExtents().topY + 10;
+           ? this.notes[i].getStemExtents().baseY + 20 * scale
+           : this.notes[i].getStemExtents().topY + 10 * scale;
          if (bottom_y > y_pos) {
            y_pos = bottom_y;
          }
@@ -276,6 +279,12 @@
      return y_pos + nested_tuplet_y_offset + y_offset;
    }
  
+   // VexFlowPatch: the first note's staff scale, 1 without notes. Scales the bracket's gaps and hooks, not its thickness.
+   getStaffScale() {
+     const first_note = this.notes[0];
+     return first_note ? first_note.getStaffScale() : 1;
+   }
+
    draw() {
      this.checkContext();
      this.setRendered();
@@ -283,13 +292,14 @@
      // determine x value of left bound of tuplet
      const first_note = this.notes[0];
      const last_note = this.notes[this.notes.length - 1];
+     const scale = this.getStaffScale(); // VexFlowPatch: see getStaffScale()
  
      if (!this.bracketed) {
        this.x_pos = first_note.getStemX();
        this.width = last_note.getStemX() - this.x_pos;
      } else {
-       this.x_pos = first_note.getTieLeftX() - 5;
-       this.width = last_note.getTieRightX() - this.x_pos + 5;
+       this.x_pos = first_note.getTieLeftX() - 5 * scale;
+       this.width = last_note.getTieRightX() - this.x_pos + 5 * scale;
      }
  
      // determine y value for tuplet
@@ -314,13 +324,13 @@
  
      // draw bracket if the tuplet is not beamed
      if (this.bracketed) {
-       const line_width = this.width / 2 - width / 2 - 5;
+       const line_width = this.width / 2 - width / 2 - 5 * scale; // VexFlowPatch: scaled
  
        // only draw the bracket if it has positive length
        if (line_width > 0) {
          this.context.fillRect(this.x_pos, this.y_pos, line_width, 1);
          this.context.fillRect(
-           this.x_pos + this.width / 2 + width / 2 + 5,
+           this.x_pos + this.width / 2 + width / 2 + 5 * scale,
            this.y_pos,
            line_width,
            1
@@ -329,13 +339,13 @@
            this.x_pos,
            this.y_pos + (this.location === Tuplet.LOCATION_BOTTOM),
            1,
-           this.location * 10
+           this.location * 10 * scale // VexFlowPatch: scaled
          );
          this.context.fillRect(
            this.x_pos + this.width,
            this.y_pos + (this.location === Tuplet.LOCATION_BOTTOM),
            1,
-           this.location * 10
+           this.location * 10 * scale
          );
        }
      }
@@ -345,7 +355,7 @@
      if (this.RenderTupletNumber !== false) {
          // draw numerator glyphs
          this.numerator_glyphs.forEach(glyph => {
-           glyph.render(this.context, notation_start_x + x_offset, this.y_pos + (this.point / 3) - 2);
+           glyph.render(this.context, notation_start_x + x_offset, this.y_pos + (this.point / 3) - 2 * scale); // VexFlowPatch: scaled
            x_offset += glyph.getMetrics().width;
          });
      }
@@ -364,7 +374,7 @@
        this.context.fill();
        x_offset += this.point * 0.32;
        this.denom_glyphs.forEach(glyph => {
-         glyph.render(this.context, notation_start_x + x_offset, this.y_pos + (this.point / 3) - 2);
+         glyph.render(this.context, notation_start_x + x_offset, this.y_pos + (this.point / 3) - 2 * scale); // VexFlowPatch: scaled
          x_offset += glyph.getMetrics().width;
        });
      }

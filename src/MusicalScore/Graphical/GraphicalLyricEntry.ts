@@ -64,12 +64,13 @@ export class GraphicalLyricEntry {
         this.leadingNumberMovedInitially = this.numbersStartTheirVerses(
             (entry: LyricsEntry): boolean => this.isFirstOfVerseInStaff(entry.VerseNumber));
         this.moveLeadingNumberLeftOfLyric(this.leadingNumberMovedInitially);
-        if (this.graphicalLabel.PositionAndShape.Size.width < rules.LyricsExtraXShiftForShortLyricsWidthThreshold) {
-            this.graphicalLabel.PositionAndShape.RelativePosition.x += rules.LyricsExtraXShiftForShortLyrics;
-            this.graphicalLabel.CenteringXShift = rules.LyricsExtraXShiftForShortLyrics;
+        const scale: number = graphicalStaffEntry.parentMeasure.getStaffScale(rules);
+        if (this.graphicalLabel.PositionAndShape.Size.width < rules.LyricsExtraXShiftForShortLyricsWidthThreshold * scale) {
+            this.graphicalLabel.PositionAndShape.RelativePosition.x += rules.LyricsExtraXShiftForShortLyrics * scale;
+            this.graphicalLabel.CenteringXShift = rules.LyricsExtraXShiftForShortLyrics * scale;
         }
         if (lyricsTextAlignment === TextAlignmentEnum.LeftBottom) {
-            this.graphicalLabel.PositionAndShape.RelativePosition.x -= 1; // make lyrics optically left-aligned
+            this.graphicalLabel.PositionAndShape.RelativePosition.x -= 1 * scale; // make lyrics optically left-aligned
         }
     }
 

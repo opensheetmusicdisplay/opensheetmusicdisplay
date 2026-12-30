@@ -6,7 +6,17 @@ import { Vex } from './vex';
 import { Fraction } from './fraction';
 import { Glyph } from './glyph';
 
+// VexFlowPatch: slash heads take the staff scale, not the glyph scale (getWidth()'s first argument). NoteHead draws them.
+function slashNoteHeadWidth(_glyphScale, staffScale = 1) {
+  return Flow.SLASH_NOTEHEAD_WIDTH * staffScale;
+}
+
 const Flow = {
+  // VexFlowPatch: round off float error before a rounding or comparison on a scaled staff. Scale 1 values pass unchanged.
+  stabiliseScaled(value, scale) {
+    return scale === 1 ? value : Math.round(value * 1e10) / 1e10;
+  },
+
   STEM_WIDTH: 1.5,
   STEM_HEIGHT: 35,
   STAVE_LINE_THICKNESS: 1,
@@ -691,7 +701,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Breve note slash -
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled by the staff
         position: 'B/4',
       },
     },
@@ -731,7 +741,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Whole note slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled by the staff
         position: 'B/4',
       },
     },
@@ -772,7 +782,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Half note slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled by the staff
         position: 'B/4',
       },
     },
@@ -815,7 +825,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Quarter slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled by the staff
         position: 'B/4',
       },
     },
@@ -861,7 +871,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Eight slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled by the staff
         position: 'B/4',
       },
     },
@@ -907,7 +917,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Sixteenth slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled by the staff
         position: 'B/4',
       },
     },
@@ -953,7 +963,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Thirty-second slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled by the staff
         position: 'B/4',
       },
     },
@@ -999,7 +1009,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Sixty-fourth slash
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled by the staff
         position: 'B/4',
       },
     },
@@ -1045,7 +1055,7 @@ Flow.getGlyphProps.duration_codes = {
       },
       's': { // Hundred-twenty-eight rest
         // Drawn with canvas primitives
-        getWidth: () => Flow.SLASH_NOTEHEAD_WIDTH,
+        getWidth: slashNoteHeadWidth, // VexFlowPatch: scaled by the staff
         position: 'B/4',
       },
     },

@@ -17,17 +17,18 @@ export class GraphicalDashes {
      * @param end the end of the line, relative to the staffline
      * @param textLabel the label of the text the line follows
      * @param isContinuation whether the part goes on from the system before, where the text is
+     * @param scale the staff scale, or 1 for a tempo text. Scales the dashes and gaps, not the line width.
      */
     constructor(dashes: Dashes, staffLine: StaffLine, start: PointF2D, end: PointF2D, textLabel: GraphicalLabel,
-                isContinuation: boolean = false) {
+                isContinuation: boolean = false, scale: number = 1) {
         this.Dashes = dashes;
         this.ParentStaffLine = staffLine;
         this.TextLabel = textLabel;
         this.IsContinuation = isContinuation;
         const rules: EngravingRules = staffLine.ParentMusicSystem.rules;
         this.Line = new GraphicalLine(start, end, rules.ExpressionDashesLineWidth);
-        this.DashLength = rules.ExpressionDashesDashLength;
-        this.GapLength = GraphicalDashes.fitGapLength(end.x - start.x, rules.ExpressionDashesDashLength, rules.ExpressionDashesGapLength);
+        this.DashLength = rules.ExpressionDashesDashLength * scale;
+        this.GapLength = GraphicalDashes.fitGapLength(end.x - start.x, this.DashLength, rules.ExpressionDashesGapLength * scale);
         staffLine.ExpressionDashes.push(this);
     }
 
