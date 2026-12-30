@@ -67,7 +67,8 @@ describe("Staff scale of system-level marks", () => {
             for (const scale of [0.25, 0.5, 1, 2, 4]) {
                 const bottoms: number[] = await renderMetronome(scale);
                 bottoms.forEach((bottom: number, index: number): void => {
-                    expect(bottom, `bottom at ${scale}`).to.be.closeTo(baseline[index], 1e-6);
+                    // Firefox getBBox() of the text varies by 1/32768 px between layouts.
+                    expect(bottom, `bottom at ${scale}`).to.be.closeTo(baseline[index], 1e-4);
                 });
             }
         });
