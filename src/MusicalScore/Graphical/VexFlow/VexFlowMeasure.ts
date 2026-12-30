@@ -34,7 +34,6 @@ import {TechnicalInstruction, TechnicalInstructionType} from "../../VoiceData/In
 import {PlacementEnum} from "../../VoiceData/Expressions/AbstractExpression";
 import {VexFlowGraphicalNote} from "./VexFlowGraphicalNote";
 import {AutoBeamOptions} from "../../../OpenSheetMusicDisplay/OSMDOptions";
-import {SkyBottomLineCalculator} from "../SkyBottomLineCalculator";
 import { NoteType } from "../../VoiceData/NoteType";
 import { Arpeggio } from "../../VoiceData/Arpeggio";
 import { GraphicalTie } from "../GraphicalTie";
@@ -565,78 +564,12 @@ export class VexFlowMeasure extends GraphicalMeasure {
                     break;
             }
 
-            const skyBottomLineCalculator: SkyBottomLineCalculator = this.ParentStaffLine.SkyBottomLineCalculator;
-            //Because of loss of accuracy when sampling (see SkyBottomLineCalculator.updateInRange), measures tend to overlap
-            //This causes getSkyLineMinInRange to return an incorrect min value (one from the previous measure, which has been modified)
-            //We need to offset the end of what we are measuring by a bit to prevent this, otherwise volta pairs step up
-            const start: number = this.PositionAndShape.AbsolutePosition.x + this.PositionAndShape.BorderMarginLeft + 0.4;
-            const end: number = Math.max(this.PositionAndShape.AbsolutePosition.x + this.PositionAndShape.BorderMarginRight, start + 0.4);
-            //2 unit gap, since volta is positioned from y center it seems.
-            //This prevents cases where the volta is rendered over another element
-            const skylineMinForMeasure: number = skyBottomLineCalculator.getSkyLineMinInRange( start, end ) - 2;
-            //-6 OSMD units is the 0 value that the volta is placed on. .1 extra so the skyline goes above the volta
-            //instead of on the line itself
-            let newSkylineValueForMeasure: number = -6.1 + this.rules.VoltaOffset;
-            let vexFlowVoltaHeight: number = this.rules.VoltaOffset;
-            //EngravingRules default offset is 2.5, can be user set.
-            //2.5 gives us a good default value to work with.
-
-            //if we calculate that the minimum skyline allowed by elements is above the default volta position, need to adjust volta up further
-            if (skylineMinForMeasure < newSkylineValueForMeasure) {
-                const skylineDifference: number = skylineMinForMeasure - newSkylineValueForMeasure;
-                vexFlowVoltaHeight += skylineDifference;
-                newSkylineValueForMeasure = skylineMinForMeasure;
-            }
-
-            let prevMeasure: VexFlowMeasure = undefined;
-            //if we already have a volta in the prev measure, should match it's height, or if we are higher, it should match ours
-            //find previous sibling measure that may have volta
-            const currentMeasureNumber: number = this.parentSourceMeasure.MeasureNumber;
-            for (let i: number = 0; i < this.ParentStaffLine.Measures.length; i++) {
-                const tempMeasure: GraphicalMeasure = this.ParentStaffLine.Measures[i];
-                if (!(tempMeasure instanceof VexFlowMeasure)) {
-                    // can happen for MultipleRestMeasures
-                    continue;
-                }
-                if (tempMeasure.MeasureNumber === currentMeasureNumber - 1 ||
-                    tempMeasure.MeasureNumber + tempMeasure.parentSourceMeasure?.multipleRestMeasures === currentMeasureNumber) {
-                    //We found the previous top measure
-                    prevMeasure = tempMeasure as VexFlowMeasure;
-                }
-            }
-
-            if (prevMeasure) {
-                const prevStaveModifiers: VF.StaveModifier[] = prevMeasure.stave.getModifiers();
-                for (let i: number = 0; i < prevStaveModifiers.length; i++) {
-                    const nextStaveModifier: VF.StaveModifier = prevStaveModifiers[i];
-                    if (nextStaveModifier.hasOwnProperty("volta")) {
-                        const prevskyBottomLineCalculator: SkyBottomLineCalculator = prevMeasure.ParentStaffLine.SkyBottomLineCalculator;
-                        const prevStart: number = prevMeasure.PositionAndShape.AbsolutePosition.x + prevMeasure.PositionAndShape.BorderMarginLeft + 0.4;
-                        const prevEnd: number = Math.max(
-                            prevMeasure.PositionAndShape.AbsolutePosition.x + prevMeasure.PositionAndShape.BorderMarginRight,
-                            prevStart + 0.4);
-                        const prevMeasureSkyline: number = prevskyBottomLineCalculator.getSkyLineMinInRange(prevStart, prevEnd);
-                        //if prev skyline is higher, use it
-                        if (prevMeasureSkyline <= newSkylineValueForMeasure) {
-                            const skylineDifference: number = prevMeasureSkyline - newSkylineValueForMeasure;
-                            vexFlowVoltaHeight += skylineDifference;
-                            newSkylineValueForMeasure = prevMeasureSkyline;
-                        } else { //otherwise, we are higher. Need to adjust prev
-                            (nextStaveModifier as any).y_shift = vexFlowVoltaHeight * unitInPixels;
-                            prevMeasure.ParentStaffLine.SkyBottomLineCalculator.updateSkyLineInRange(prevStart, prevEnd, newSkylineValueForMeasure);
-                        }
-                    }
-                }
-            }
-
-            //convert to VF units (pixels)
-            vexFlowVoltaHeight *= 10;
+            // VexFlowMusicSheetCalculator.layoutVoltas() sets the height after placing the repetition words.
             // all the passes it's played on, e.g. "1, 3", unless the score gives a text for it, e.g. "1., 3." (VexFlow draws it as given)
             const label: string = repetitionInstruction.Words ?? repetitionInstruction.endingIndices.join(", ");
-            this.stave.setVoltaType(voltaType, label as any, vexFlowVoltaHeight);
+            this.stave.setVoltaType(voltaType, label as any, this.rules.VoltaOffset * unitInPixels);
             const volta: VF.StaveModifier = CollectionUtil.getLastElement(this.stave.getModifiers());
             VexFlowConverter.setVexFlowTextFontFamily((volta as any).font, this.rules);
-            skyBottomLineCalculator.updateSkyLineInRange(start, end, newSkylineValueForMeasure);
         }
     }
 
