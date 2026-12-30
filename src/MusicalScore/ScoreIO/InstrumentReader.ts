@@ -1662,6 +1662,8 @@ export class InstrumentReader {
   /**
    * Calculate the divisions value from the type and duration of the first MeasureNote that makes sense
    * (meaning itself hasn't any errors and it doesn't belong to a [[Tuplet]]).
+   * A whole measure rest is only used if there's no other such note before the next <divisions>: its type (usually whole)
+   * needn't give its length.
    *
    * If all the MeasureNotes belong to a [[Tuplet]], then we read the next XmlMeasure (and so on...).
    * If we have reached the end of the [[Instrument]] and still the divisions aren't set, we throw an exception
@@ -1669,6 +1671,7 @@ export class InstrumentReader {
    */
   private readDivisionsFromNotes(): number {
     let divisionsFromNote: number = 0;
+    let divisionsFromMeasureRest: number = 0;
     let xmlMeasureIndex: number = this.currentXmlMeasureIndex;
     let read: boolean = false;
     while (!read) {
@@ -1734,16 +1737,32 @@ export class InstrumentReader {
               default:
                 break;
             }
+            // the duration includes the dots: a dotted note is 1.5 of its type, a double dotted one 1.75.
+            //   Keep the estimate as it is if that gives a fraction of divisions, e.g. as the duration leaves the dots out.
+            const undotted: number = divisionsFromNote / (2 - Math.pow(0.5, xmlNode.elements("dot").length));
+            if (Number.isInteger(undotted)) {
+              divisionsFromNote = undotted;
+            }
           }
+        } else if (divisionsFromMeasureRest > 0 && xmlNode.name === "attributes" && xmlNode.element("divisions")) {
+          // the notes from new <divisions> on say nothing about the duration of those before them
+          return divisionsFromMeasureRest;
         }
         if (divisionsFromNote > 0) {
-          read = true;
-          break;
+          if (xmlNode.element("rest")?.attribute("measure")?.value !== "yes") {
+            read = true;
+            break;
+          }
+          divisionsFromMeasureRest ||= divisionsFromNote;
+          divisionsFromNote = 0;
         }
       }
       if (!read) { // (not `divisionsFromNote === 0`: it is NaN for a duration that isn't a number, which never ended this loop)
         xmlMeasureIndex++;
         if (xmlMeasureIndex === this.xmlMeasureList.length) {
+          if (divisionsFromMeasureRest > 0) {
+            return divisionsFromMeasureRest;
+          }
           const errorMsg: string = ITextTranslation.translateText("ReaderErrorMEssages/DivisionsError", "Invalid divisions value at Instrument: ");
           throw new MusicSheetReadingException(errorMsg + this.instrument.Name);
         }
