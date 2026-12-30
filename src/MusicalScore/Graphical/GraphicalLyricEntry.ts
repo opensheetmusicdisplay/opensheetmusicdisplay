@@ -132,15 +132,17 @@ export class GraphicalLyricEntry {
     }
 
     /**
-     * Whether each lyric with a verse number at this lyric's note, in any voice of its staff, is the first lyric of its verse,
-     * in the staff or in the staff line. The numbers of a note are moved together, so that its lyrics stay aligned, e.g. where
-     * verse 1 sang the measures before ("1.2. When I was young") and goes on with "1. Sea" while verse 2 starts with "2. Sea".
+     * Whether each lyric with a verse number at this lyric's note, in any voice of its staff and on its side of the staff,
+     * is the first lyric of its verse, in the staff or in the staff line. The numbers of a note are moved together, so that
+     * its lyrics stay aligned, e.g. where verse 1 sang the measures before ("1.2. When I was young") and goes on with
+     * "1. Sea" while verse 2 starts with "2. Sea".
      * @param isFirstOfVerse whether the given lyric is the first of its verse
      */
     private numbersStartTheirVerses(isFirstOfVerse: (lyricsEntry: LyricsEntry) => boolean): boolean {
         for (const voiceEntry of this.lyricsEntry.Parent.ParentSourceStaffEntry.VoiceEntries) {
             for (const lyricsEntry of voiceEntry.LyricsEntries.values()) {
-                if (GraphicalLyricEntry.leadingNumber.test(lyricsEntry.Text.trim()) && !isFirstOfVerse(lyricsEntry)) {
+                if (lyricsEntry.placement === this.lyricsEntry.placement &&
+                    GraphicalLyricEntry.leadingNumber.test(lyricsEntry.Text.trim()) && !isFirstOfVerse(lyricsEntry)) {
                     return false;
                 }
             }
@@ -148,7 +150,7 @@ export class GraphicalLyricEntry {
         return true;
     }
 
-    /** Whether no lyric of the given verse is before this lyric in its staff. */
+    /** Whether no lyric of the given verse is before this lyric on its side of its staff. */
     private isFirstOfVerseInStaff(verseNumber: string): boolean {
         const staffEntry: SourceStaffEntry = this.lyricsEntry.Parent.ParentSourceStaffEntry;
         const staff: Staff = staffEntry.ParentStaff;
@@ -156,7 +158,7 @@ export class GraphicalLyricEntry {
             for (const container of measure.VerticalSourceStaffEntryContainers) {
                 const earlier: SourceStaffEntry = container.StaffEntries[staff.idInMusicSheet];
                 if (earlier?.AbsoluteTimestamp.lt(staffEntry.AbsoluteTimestamp) && earlier.VoiceEntries.some(
-                    (voiceEntry: VoiceEntry) => voiceEntry.LyricsEntries.containsKey(verseNumber))) {
+                    (voiceEntry: VoiceEntry) => voiceEntry.LyricsEntries.getValue(verseNumber)?.placement === this.lyricsEntry.placement)) {
                     return false;
                 }
             }

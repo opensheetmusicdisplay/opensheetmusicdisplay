@@ -104,6 +104,8 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
    *  past its bar line. Used to prevent the next measure's first lyric/chord from colliding
    *  with the overflow. Indexed first by Staff, then by verse/container index. */
   private previousLyricOverflowsByStaff: Map<Staff, number[]> = new Map<Staff, number[]>();
+  /** The same for the lyrics above the staff, which don't collide with those below. */
+  private previousLyricAboveOverflowsByStaff: Map<Staff, number[]> = new Map<Staff, number[]>();
   private previousChordOverflowsByStaff: Map<Staff, number[]> = new Map<Staff, number[]>();
   /** The format of each vertical measure in formatMeasures(), for the next skyline calculation, which formats every measure
    *  again: the repeats of these formats are skipped (see VexFlowMeasure.format()). Used once, by calculateSkyBottomLines(). */
@@ -152,6 +154,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     // (when no later measure with staff entries overwrote it), making re-renders elongate
     // slightly differently than the first render.
     this.previousLyricOverflowsByStaff.clear();
+    this.previousLyricAboveOverflowsByStaff.clear();
     this.previousChordOverflowsByStaff.clear();
     this.metronomePlacements = [];
     this.dashSpace = undefined;
@@ -319,7 +322,8 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     if (previousMeasure?.LastInstructionsStaffEntries[staffIndex]?.Instructions.length) {
       return false;
     }
-    if (VexFlowMusicSheetCalculator.hasIncomingLyricExtender(sourceMeasures, unitStart, staffIndex)) {
+    if ([PlacementEnum.Below, PlacementEnum.Above].some((placement: PlacementEnum): boolean =>
+        VexFlowMusicSheetCalculator.hasIncomingLyricExtender(sourceMeasures, unitStart, staffIndex, placement))) {
       return false;
     }
     const unitMeasures: SourceMeasure[] = sourceMeasures.slice(unitStart, unitStart + length);
@@ -364,8 +368,10 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     return true;
   }
 
-  /** Scan backwards to a rest-only entry or a lyric in any verse, matching calculateLyricExtend()'s forward scan. */
-  private static hasIncomingLyricExtender(sourceMeasures: SourceMeasure[], unitStart: number, staffIndex: number): boolean {
+  /** Scan backwards to a rest-only entry or a lyric in any verse on the given side of the staff, like calculateLyricExtend()'s
+   *  forward scan. That one can also end at a lyric on the other side, where this only keeps a repeat written out. */
+  private static hasIncomingLyricExtender(sourceMeasures: SourceMeasure[], unitStart: number, staffIndex: number,
+                                          placement: PlacementEnum): boolean {
     for (let measureIndex: number = unitStart - 1; measureIndex >= 0; measureIndex--) {
       const staffEntries: SourceStaffEntry[] = sourceMeasures[measureIndex].getEntriesPerStaff(staffIndex);
       for (let entryIndex: number = staffEntries.length - 1; entryIndex >= 0; entryIndex--) {
@@ -377,8 +383,10 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         let hasLyrics: boolean = false;
         for (const voiceEntry of sourceStaffEntry.VoiceEntries) {
           voiceEntry.LyricsEntries.forEach((_verse: string, lyricsEntry: LyricsEntry): void => {
-            hasLyrics = true;
-            hasExtend = hasExtend || lyricsEntry.extend;
+            if (lyricsEntry.placement === placement) {
+              hasLyrics = true;
+              hasExtend = hasExtend || lyricsEntry.extend;
+            }
           });
         }
         if (hasLyrics) {
@@ -968,19 +976,22 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
    *   units, +dashSpace if mid-word). Used to seed lastLyricEntryDict so the first lyric in this
    *   measure is forced to leave clearance from the overhang.
    * @param previousChordOverflows Same as previousLyricOverflows but for chord symbols.
+   * @param previousLyricAboveOverflows Same as previousLyricOverflows but for the lyrics above the staff.
    * @returns
    *   - `factor`: regular elongation factor from within-measure spacing constraints (subject to
    *     MaximumLyricsElongationFactor cap by the caller).
-   *   - `lastLyricEntryDict` / `lastChordEntryDict`: final state of the per-verse last-entry
+   *   - `lastLyricEntryDict` / `lastLyricAboveEntryDict` / `lastChordEntryDict`: final state of the per-verse last-entry
    *     dicts after processing. The caller uses these (with the post-cap measure width) to
    *     compute the overflows passed into the next measure's call.
    */
   public calculateElongationFactorFromStaffEntries(staffEntries: GraphicalStaffEntry[], oldMinimumStaffEntriesWidth: number,
                                                   elongationFactorForMeasureWidth: number, measureNumber: number,
                                                   previousLyricOverflows?: number[],
-                                                  previousChordOverflows?: number[]): {
+                                                  previousChordOverflows?: number[],
+                                                  previousLyricAboveOverflows?: number[]): {
     factor: number;
     lastLyricEntryDict: { [i: number]: any };
+    lastLyricAboveEntryDict: { [i: number]: any };
     lastChordEntryDict: { [i: number]: any };
   } {
     interface EntryInfo {
@@ -1001,17 +1012,18 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     let newElongationFactorForMeasureWidth: number = elongationFactorForMeasureWidth;
 
     const lastLyricEntryDict: EntryDict = {}; // holds info about last lyric entries for all verses j???
+    const lastLyricAboveEntryDict: EntryDict = {}; // the same for the lyrics above the staff, a line of their own
     const lastChordEntryDict: EntryDict = {}; // holds info about last chord entries for all verses j???
 
     // Seed dicts with previous-measure overflow as synthetic entries, so the first lyric/chord
     // in this measure is forced to leave clearance from the previous measure's overhang.
     // The synthetic entry sits at xPosition 0 with labelWidth = overflow, so for left-aligned
     // labels (the standard) the existing logic requires xPosition_first >= overflow + minSpacing.
-    if (previousLyricOverflows) {
-      for (let i: number = 0; i < previousLyricOverflows.length; i++) {
-        const overflow: number = previousLyricOverflows[i];
+    const seedWithOverflows: (dict: EntryDict, overflows: number[]) => void = (dict: EntryDict, overflows: number[] = []): void => {
+      for (let i: number = 0; i < overflows.length; i++) {
+        const overflow: number = overflows[i];
         if (overflow > 0) {
-          lastLyricEntryDict[i] = {
+          dict[i] = {
             cumulativeOverlap: 0,
             extend: false,
             labelWidth: overflow,
@@ -1022,32 +1034,23 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
           };
         }
       }
-    }
-    if (previousChordOverflows) {
-      for (let i: number = 0; i < previousChordOverflows.length; i++) {
-        const overflow: number = previousChordOverflows[i];
-        if (overflow > 0) {
-          lastChordEntryDict[i] = {
-            cumulativeOverlap: 0,
-            extend: false,
-            labelWidth: overflow,
-            measureNumber: measureNumber - 1,
-            sourceNoteDuration: new Fraction(1, 4),
-            text: "",
-            xPosition: 0,
-          };
-        }
-      }
-    }
+    };
+    seedWithOverflows(lastLyricEntryDict, previousLyricOverflows);
+    seedWithOverflows(lastLyricAboveEntryDict, previousLyricAboveOverflows);
+    seedWithOverflows(lastChordEntryDict, previousChordOverflows);
 
     // for all staffEntries i, each containing the lyric entry for all verses at that timestamp in the measure
     for (const staffEntry of staffEntries) {
-      if (staffEntry.LyricsEntries.length > 0 && this.rules.RenderLyrics) {
+      for (const placement of [PlacementEnum.Below, PlacementEnum.Above]) {
+        const lyricsEntries: GraphicalLyricEntry[] = this.lyricsWithPlacement(staffEntry, placement);
+        if (lyricsEntries.length === 0 || !this.rules.RenderLyrics) {
+          continue;
+        }
         newElongationFactorForMeasureWidth =
           this.calculateElongationFactor(
-            staffEntry.LyricsEntries,
+            lyricsEntries,
             staffEntry,
-            lastLyricEntryDict,
+            placement === PlacementEnum.Above ? lastLyricAboveEntryDict : lastLyricEntryDict,
             oldMinimumStaffEntriesWidth,
             newElongationFactorForMeasureWidth,
             measureNumber,
@@ -1073,6 +1076,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     return {
       factor: newElongationFactorForMeasureWidth,
       lastLyricEntryDict,
+      lastLyricAboveEntryDict,
       lastChordEntryDict,
     };
   }
@@ -1083,6 +1087,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     interface PerStaffResult {
       staff: Staff;
       lastLyricEntryDict: { [i: number]: any };
+      lastLyricAboveEntryDict: { [i: number]: any };
       lastChordEntryDict: { [i: number]: any };
     }
     const perStaffResults: PerStaffResult[] = [];
@@ -1098,7 +1103,8 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       const previousChordOverflows: number[] = this.previousChordOverflowsByStaff.get(staff);
 
       // (measure as VexFlowMeasure).format(); // needed to get vexflow bbox / x-position
-      const result: { factor: number, lastLyricEntryDict: { [i: number]: any }, lastChordEntryDict: { [i: number]: any } } =
+      const result: { factor: number; lastLyricEntryDict: { [i: number]: any }; lastLyricAboveEntryDict: { [i: number]: any };
+        lastChordEntryDict: { [i: number]: any }; } =
         this.calculateElongationFactorFromStaffEntries(
           measure.staffEntries,
           oldMinimumStaffEntriesWidth,
@@ -1106,11 +1112,13 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
           measure.MeasureNumber,
           previousLyricOverflows,
           previousChordOverflows,
+          this.previousLyricAboveOverflowsByStaff.get(staff),
         );
       elongationFactorForMeasureWidth = result.factor;
       perStaffResults.push({
         staff,
         lastLyricEntryDict: result.lastLyricEntryDict,
+        lastLyricAboveEntryDict: result.lastLyricAboveEntryDict,
         lastChordEntryDict: result.lastChordEntryDict,
       });
     }
@@ -1129,12 +1137,15 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       const chordOverflows: number[] = this.computeContainerOverflows(result.lastChordEntryDict, newMinimumStaffEntriesWidth);
       this.previousLyricOverflowsByStaff.set(result.staff, lyricOverflows);
       this.previousChordOverflowsByStaff.set(result.staff, chordOverflows);
+      this.previousLyricAboveOverflowsByStaff.set(
+        result.staff, this.computeContainerOverflows(result.lastLyricAboveEntryDict, newMinimumStaffEntriesWidth));
     }
     // For staves that were skipped (invisible or empty) this measure, drop the previous overflow
     // so it doesn't get applied across a gap.
     for (const staff of Array.from(this.previousLyricOverflowsByStaff.keys())) {
       if (!visibleStaves.has(staff)) {
         this.previousLyricOverflowsByStaff.delete(staff);
+        this.previousLyricAboveOverflowsByStaff.delete(staff); // has the same staves
       }
     }
     for (const staff of Array.from(this.previousChordOverflowsByStaff.keys())) {
