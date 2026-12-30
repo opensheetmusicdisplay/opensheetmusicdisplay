@@ -1589,10 +1589,14 @@ export abstract class MusicSheetCalculator {
                             // the same distance to what is under them for all chord symbols of the staff entry. Most are placed next to
                             //   each other (VexFlowGraphicalSymbolFactory.createChordSymbols()). An alternate one has the x position of
                             //   the one before it, which is already in the sky (bottom) line, so it ends up over (under) that one.
-                            let yShift: number = this.rules.ChordSymbolYOffset;
+                            const isStacked: boolean = graphicalChordContainer.StackedOn?.GetChordSymbolContainer.Placement === placement;
+                            let yShift: number = isStacked ? this.rules.ChordSymbolStackYSpacing : this.rules.ChordSymbolYOffset;
                             yShift += 0.1; // above is a bit closer to the notes than below ones for some reason
                             if (placement !== PlacementEnum.Below) {
                                 yShift *= -1;
+                            } else if (isStacked) {
+                                // the bottom line already includes the margin of the base chord symbol
+                                yShift -= this.rules.ChordSymbolBottomMargin;
                             }
                             const gLabel: GraphicalLabel = graphicalChordContainer.GraphicalLabel;
                             // the minimum distance to the staff (ChordSymbolMinimumBaselineAboveStaff/BelowStaff), e.g. over a whole rest:

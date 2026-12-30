@@ -3,6 +3,7 @@ import { OpenSheetMusicDisplay } from "../../../src/OpenSheetMusicDisplay/OpenSh
 import { BoundingBox } from "../../../src/MusicalScore/Graphical/BoundingBox";
 import { GraphicalChordSymbolContainer } from "../../../src/MusicalScore/Graphical/GraphicalChordSymbolContainer";
 import { GraphicalMeasure } from "../../../src/MusicalScore/Graphical/GraphicalMeasure";
+import { EngravingRules } from "../../../src/MusicalScore/Graphical/EngravingRules";
 import { TestUtils } from "../../Util/TestUtils";
 
 /** A chord symbol label's box (without its margins), in the coordinates of its page. */
@@ -44,6 +45,17 @@ function expectStacked(boxes: LabelBox[], below: boolean = false): void {
             expect(alternate.bottom, `${alternate.text} over ${base.text}`).to.be.at.most(base.top);
         }
     }
+}
+
+/** The vertical gap between a label and the label stacked over or under it. */
+function verticalGap(base: LabelBox, alternate: LabelBox, below: boolean = false): number {
+    return below ? alternate.top - base.bottom : base.top - alternate.bottom;
+}
+
+/** The vertical gap between the first two labels of a measure. */
+function stackGap(osmd: OpenSheetMusicDisplay, measureIndex: number, below: boolean = false): number {
+    const [base, alternate] = labelBoxes(osmd, measureIndex);
+    return verticalGap(base, alternate, below);
 }
 
 /** Expects no two of the labels to overlap. */
@@ -132,5 +144,43 @@ describe("Alternate chord symbols (<harmony type=\"alternate\">)", () => {
         const firstRender: LabelBox[][] = osmd.GraphicSheet.MeasureList.map((_, index) => labelBoxes(osmd, index));
         osmd.render();
         expect(osmd.GraphicSheet.MeasureList.map((_, index) => labelBoxes(osmd, index))).to.deep.equal(firstRender);
+    });
+
+    it("keeps the stack spacing fixed when ChordSymbolYOffset changes", () => {
+        const rules: EngravingRules = osmd.EngravingRules;
+        const aboveBefore: number = stackGap(osmd, 0);
+        const belowBefore: number = stackGap(osmd, 3, true);
+        try {
+            rules.ChordSymbolYOffset += 0.5;
+            osmd.render();
+            expect(stackGap(osmd, 0)).to.be.closeTo(aboveBefore, 0.000001);
+            expect(stackGap(osmd, 3, true)).to.be.closeTo(belowBefore, 0.000001);
+        } finally {
+            rules.ChordSymbolYOffset -= 0.5;
+            osmd.render();
+        }
+    });
+
+    it("controls the stack spacing above and below with ChordSymbolStackYSpacing", () => {
+        const rules: EngravingRules = osmd.EngravingRules;
+        expect(rules.ChordSymbolStackYSpacing).to.equal(0.1);
+        const aboveBefore: number = stackGap(osmd, 0);
+        const belowBefore: number = stackGap(osmd, 3, true);
+        try {
+            rules.ChordSymbolStackYSpacing += 0.5;
+            osmd.render();
+            expect(stackGap(osmd, 0) - aboveBefore).to.be.closeTo(0.5, 0.000001);
+            expect(stackGap(osmd, 3, true) - belowBefore).to.be.closeTo(0.5, 0.000001);
+        } finally {
+            rules.ChordSymbolStackYSpacing -= 0.5;
+            osmd.render();
+        }
+    });
+
+    it("tightens the stack spacing below the staff", () => {
+        const aboveGap: number = stackGap(osmd, 0);
+        const belowGap: number = stackGap(osmd, 3, true);
+        expect(belowGap).to.be.closeTo(aboveGap, 0.000001);
+        expect(belowGap).to.be.closeTo(osmd.EngravingRules.ChordSymbolStackYSpacing + 0.1, 0.000001);
     });
 });

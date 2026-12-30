@@ -163,6 +163,10 @@ export class EngravingRules {
     public ChordSymbolXSpacing: number;
     public ChordOverlapAllowedIntoNextMeasure: number;
     public ChordSymbolYOffset: number;
+    /** The vertical gap between an alternate chord symbol and the chord symbol it is stacked on, in units (staff spaces).
+     *  Default 0.1.
+     */
+    public ChordSymbolStackYSpacing: number;
     /** The minimum distance from the top staff line up to the baseline of a chord symbol above the staff, in units (staff spaces).
      *  Chord symbols are placed above what is under them (ChordSymbolYOffset), and at least this high, e.g. over a whole rest or
      *  over notes inside the staff. Default 1.5 (MuseScore uses 2.5). 0: no minimum.
@@ -968,6 +972,7 @@ export class EngravingRules {
         this.ChordSymbolXSpacing = 1.0;
         this.ChordOverlapAllowedIntoNextMeasure = 0;
         this.ChordSymbolYOffset = 0.1;
+        this.ChordSymbolStackYSpacing = 0.1;
         this.ChordSymbolMinimumBaselineAboveStaff = 1.5;
         this.ChordSymbolMinimumBaselineBelowStaff = 0;
         this.ChordSymbolYAlignment = true;
