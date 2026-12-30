@@ -191,22 +191,10 @@ export class VexFlowConverter {
     public static pitch(pitch: Pitch, isRest: boolean, clef: ClefInstruction,
                         notehead: Notehead = undefined, octaveOffsetGiven: number = undefined): [string, string, ClefInstruction] {
         //FIXME: The octave seems to need a shift of three?
-        //FIXME: Also rests seem to use different offsets depending on the clef.
-        let octaveOffset: number = octaveOffsetGiven;
-        if (octaveOffsetGiven === undefined) {
-            octaveOffset = 3;
-        }
         if (isRest && octaveOffsetGiven === undefined) {
-            octaveOffset = 0;
-            if (clef.ClefType === ClefEnum.F) {
-                octaveOffset = 2;
-            }
-            if (clef.ClefType === ClefEnum.C) {
-                octaveOffset = 2;
-            }
-            // TODO the pitch for rests will be the start position, for eights rests it will be the bottom point
-            // maybe we want to center on the display position instead of having the bottom there?
+            return [VexFlowConverter.restKey(pitch, clef), Pitch.accidentalVexflow(pitch.Accidental), clef];
         }
+        const octaveOffset: number = octaveOffsetGiven ?? 3;
         const fund: string = NoteEnum[pitch.FundamentalNote].toLowerCase();
         const acc: string = Pitch.accidentalVexflow(pitch.Accidental);
         const octave: number = pitch.Octave - clef.OctaveOffset + octaveOffset;
@@ -217,9 +205,22 @@ export class VexFlowConverter {
         return [fund + "n/" + octave + noteheadCode, acc, clef];
     }
 
+    /**
+     * The VexFlow key that puts a rest on the line or space its display-step and display-octave name in the given clef.
+     * VexFlow gets no clef for rests and reads their key as in the treble clef, so the pitch is moved by the line shift
+     * of the drawn clef, like VexFlow moves the notes, e.g. F3 in the bass clef (the second line from the top) to D5.
+     * @param pitch the rest's display position, with the octave as in MusicXML (C4 is middle C)
+     */
+    private static restKey(pitch: Pitch, clef: ClefInstruction): string {
+        const steps: string[] = ["c", "d", "e", "f", "g", "a", "b"];
+        const step: number = steps.indexOf(NoteEnum[pitch.FundamentalNote].toLowerCase());
+        const lineShift: number = VF.clefProperties(VexFlowConverter.Clef(clef).type).line_shift;
+        const position: number = (pitch.Octave - clef.OctaveOffset) * 7 + step + lineShift * 2; // a line is two steps
+        return steps[((position % 7) + 7) % 7] + "n/" + Math.floor(position / 7);
+    }
+
     public static restToNotePitch(pitch: Pitch, clefType: ClefEnum): Pitch {
         let octave: number = pitch.Octave;
-        // offsets see pitch()
         switch (clefType) {
             case ClefEnum.C:
             case ClefEnum.F: {
@@ -360,6 +361,18 @@ export class VexFlowConverter {
         "64": { above: 2, below: 3 },
         "128": { above: 3, below: 3 },
     };
+
+    /** Whether a rest is drawn as a whole-measure rest: a whole rest, whatever the time signature. */
+    private static isWholeMeasureRest(note: GraphicalNote, length: Fraction): boolean {
+        return note.sourceNote.IsWholeMeasureRest ||
+            length.RealValue === note.sourceNote.SourceMeasure.ActiveTimeSignature.RealValue;
+    }
+
+    /** Whether a whole-measure rest can go to the middle of its measure: a key inside the measure would collide with it. */
+    private static canCenterInMeasure(gve: GraphicalVoiceEntry): boolean {
+        return !gve.parentStaffEntry.parentMeasure.staffEntries.some(
+            (entry: GraphicalStaffEntry) => (entry as VexFlowStaffEntry).vfKeys?.length > 0);
+    }
 
     /**
      * Finds what a rest of one of several voices in a staff has to make room for: whether another voice of the staff is
@@ -529,6 +542,18 @@ export class VexFlowConverter {
                 if (note.sourceNote.Pitch) {
                     const restVfPitch: [string, string, ClefInstruction] = (note as VexFlowGraphicalNote).vfpitch;
                     keys = [restVfPitch[0]];
+                    if (VexFlowConverter.isWholeMeasureRest(note, baseNoteLength)) {
+                        // drawn as a whole rest in the middle of the measure, on the line the file gives
+                        duration = "w";
+                        numDots = 0;
+                        if (VexFlowConverter.canCenterInMeasure(gve)) {
+                            alignCenter = true;
+                            xShift = rules.WholeRestXShiftVexflow * unitInPixels;
+                            // StaveNote.format() would move it off the file's line, away from a note of another voice at the
+                            //   start of the measure, which the centered rest is not next to.
+                            restStaysOnLine = true;
+                        }
+                    }
                     break;
                 } else {
                     keys = ["b/4"]; // default placement
@@ -568,9 +593,7 @@ export class VexFlowConverter {
                 //   (a whole rest note signifies a whole measure duration, unless the time signature is longer than 4 quarter notes, e.g. 6/4 or 3/2.
                 //   Note: this should not apply to most pickup measures, e.g. with an 8th pickup measure in a 3/4 time signature)
                 // const measureDuration: number = note.sourceNote.SourceMeasure.Duration.RealValue;
-                const isWholeMeasureRest: boolean = note.sourceNote.IsWholeMeasureRest ||
-                    baseNoteLength.RealValue === note.sourceNote.SourceMeasure.ActiveTimeSignature.RealValue;
-                if (isWholeMeasureRest) {
+                if (VexFlowConverter.isWholeMeasureRest(note, baseNoteLength)) {
                     keys = ["d/5"];
                     if (gve.parentStaffEntry.parentMeasure.ParentStaff.StafflineCount <= 2) {
                         keys = ["b/4"]; // the line of a one-line staff, the top line of a 2-line staff (see VexFlowMeasure.setLineNumber())
@@ -580,10 +603,7 @@ export class VexFlowConverter {
                     // If it's a whole rest we want it smack in the middle. Apparently there is still an issue in vexflow:
                     // https://github.com/0xfe/vexflow/issues/579 The author reports that he needs to add some negative x shift
                     // if the measure has no modifiers.
-                    // Keep the rest at its time when a key inside the measure would collide with a centered rest.
-                    const keyInMeasure: boolean = gve.parentStaffEntry.parentMeasure.staffEntries.some(
-                        (entry: GraphicalStaffEntry) => (entry as VexFlowStaffEntry).vfKeys?.length > 0);
-                    if (!keyInMeasure) {
+                    if (VexFlowConverter.canCenterInMeasure(gve)) {
                         alignCenter = true;
                         xShift = rules.WholeRestXShiftVexflow * unitInPixels; // TODO find way to make dependent on the modifiers
                         // affects VexFlowStaffEntry.calculateXPosition()
