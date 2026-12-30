@@ -1207,12 +1207,15 @@ export class StaveNote extends StemmableNote {
   drawLedgerLines() {
     const {
       stave, glyph,
-      render_options: { stroke_px },
+      render_options: { glyph_font_scale, stroke_px },
       context: ctx,
     } = this;
+    // VexFlowPatch: the ledger lines follow the size of the note head: its glyph_font_scale (smaller for grace and cue notes),
+    //   where VexFlow took the width of a normal size note head.
+    const headWidth = glyph.getWidth(glyph_font_scale);
 
-    const width = glyph.getWidth() + (stroke_px * 2);
-    const doubleWidth = 2 * (glyph.getWidth() + stroke_px) - (Stem.WIDTH / 2);
+    const width = headWidth + (stroke_px * 2);
+    const doubleWidth = 2 * (headWidth + stroke_px) - (Stem.WIDTH / 2);
 
     if (this.isRest()) return;
     if (!ctx) {
