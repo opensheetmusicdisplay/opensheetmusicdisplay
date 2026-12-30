@@ -9,6 +9,17 @@ import { SourceMeasure } from "./SourceMeasure";
 export interface TabBendSegment {
     bendalter: number;
     direction: string;
+    preBend?: boolean;
+    /** Explicit MusicXML timing, retained so differently timed bends do not share a peak.
+     * Values are kept as written; omitted and explicit defaults conservatively stay separate.
+     */
+    timing?: {
+        accelerate?: string;
+        beats?: string;
+        firstBeat?: string;
+        lastBeat?: string;
+        releaseOffset?: string;
+    };
 }
 
 export class TabNote extends Note {

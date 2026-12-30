@@ -29,7 +29,7 @@ import { EngravingRules } from "../EngravingRules";
 import { Note, TremoloBetweenNotes, TremoloInfo } from "../../../MusicalScore/VoiceData/Note";
 import StaveNote = VF.StaveNote;
 import { ArpeggioType } from "../../VoiceData/Arpeggio";
-import { TabNote } from "../../VoiceData/TabNote";
+import { TabNote, TabBendSegment } from "../../VoiceData/TabNote";
 import { SourceStaffEntry } from "../../VoiceData/SourceStaffEntry";
 import { PlacementEnum } from "../../VoiceData/Expressions/AbstractExpression";
 import { GraphicalStaffEntry } from "../GraphicalStaffEntry";
@@ -1469,18 +1469,23 @@ export class VexFlowConverter {
 
         // VexFlow's Bend.format() moves each bend further right than the preceding bend of the same note.
         // Add the top string's bend first so that the curves stay nested instead of crossing.
-        const bendIndices: number[] = tabBends.map((_, index) => index).sort((a, b) => tabPositions[a].str - tabPositions[b].str);
-        for (const index of bendIndices) {
+        const bendIndices: number[] = tabBends.map((_, index) => index).filter(index => tabBends[index].length > 0)
+            .sort((a, b) => tabPositions[a].str - tabPositions[b].str);
+        const sharedPeaks: boolean = rules.TabBendSharedPeaks && bendIndices.length > 1 &&
+            new Set(bendIndices.map(index => tabPositions[index].str)).size === bendIndices.length &&
+            bendIndices.every(index => VexFlowConverter.tabBendsMatch(notes[bendIndices[0]].sourceNote as TabNote,
+                notes[index].sourceNote as TabNote));
+        for (const index of sharedPeaks ? bendIndices.slice(0, 1) : bendIndices) {
             const tabPhrases: {type: number, text: string}[] = tabBends[index];
-            if (tabPhrases.length === 0) {
-                continue;
-            }
             // One Bend for all segments, so that a release continues from the preceding bend
             //   (the legacy constructor's release flag adds an up segment of its own).
             //   Without a width, VexFlow sizes each segment by its text (Bend.updateWidth()) like the legacy constructor;
             //   the typings require one.
             const bend: VF.Bend = new VF.Bend("", false, tabPhrases as { type: number, text: string, width: number }[]);
             VexFlowConverter.setVexFlowTextFontOfBend(bend, rules);
+            if (sharedPeaks) {
+                (bend as any).setSharedIndices(bendIndices); // VexFlowPatch: one gesture, with each string's own anchor
+            }
             vfnote.addModifier(bend, index);
         }
 
@@ -1492,6 +1497,18 @@ export class VexFlowConverter {
         }
 
         return vfnote;
+    }
+
+    private static tabBendsMatch(first: TabNote, other: TabNote): boolean {
+        return first.Length.Equals(other.Length) && first.BendArray.length === other.BendArray.length &&
+            first.BendArray.every((bend: TabBendSegment, index: number) => {
+                const candidate: TabBendSegment = other.BendArray[index];
+                return !bend.preBend && !candidate.preBend && Number.isFinite(bend.bendalter) &&
+                    bend.bendalter === candidate.bendalter && bend.direction === candidate.direction &&
+                    bend.timing?.accelerate === candidate.timing?.accelerate && bend.timing?.beats === candidate.timing?.beats &&
+                    bend.timing?.firstBeat === candidate.timing?.firstBeat && bend.timing?.lastBeat === candidate.timing?.lastBeat &&
+                    bend.timing?.releaseOffset === candidate.timing?.releaseOffset;
+            });
     }
 
     /**

@@ -108,6 +108,9 @@ export class Bend extends Modifier {
   }
   setFont(font) { this.font = font; return this; }
   getText() { return this.text; }
+  // VexflowPatch: equal chord bends share one gesture's width, labels and upward arrowheads.
+  // Keep the indices, not coordinates: string positions can change between layout and drawing.
+  setSharedIndices(indices) { this.sharedIndices = indices; return this; }
   updateWidth() {
     const that = this;
 
@@ -171,6 +174,10 @@ export class Bend extends Modifier {
     const bend_height = this.note.getStave().getYForTopText(this.text_line) + 3;
     const annotation_y = this.note.getStave().getYForTopText(this.text_line) - 1;
     const that = this;
+
+    const stringYs = this.sharedIndices
+      ? this.sharedIndices.map(index => this.note.getModifierStartXY(Modifier.Position.RIGHT, index).y + 0.5)
+      : [start.y];
 
     // VexflowPatch: use laid-out note positions, recomputed for every draw (including skyline and resize passes).
     const spanXs = (this.spanTargets || []).map((target, index) => index === 0
@@ -248,22 +255,24 @@ export class Bend extends Modifier {
           renderArrowHead(start.x, bend_height);
         }
 
-        renderBend(start.x, start.y, last_drawn_width, bend_height);
+        for (const y of stringYs) renderBend(start.x, y, last_drawn_width, bend_height);
       }
 
       if (bend.type === Bend.DOWN) {
         if (last_bend && last_bend.type === Bend.UP) {
-          renderRelease(start.x, start.y, last_drawn_width, bend_height);
+          for (const y of stringYs) renderRelease(start.x, y, last_drawn_width, bend_height);
         }
 
         if (last_bend && last_bend.type === Bend.DOWN) {
-          renderArrowHead(start.x, start.y, -1);
-          renderRelease(start.x, start.y, last_drawn_width, bend_height);
+          for (const y of stringYs) {
+            renderArrowHead(start.x, y, -1);
+            renderRelease(start.x, y, last_drawn_width, bend_height);
+          }
         }
 
         if (last_bend === null) {
           last_drawn_width = bend.draw_width;
-          renderRelease(start.x, start.y, last_drawn_width, bend_height);
+          for (const y of stringYs) renderRelease(start.x, y, last_drawn_width, bend_height);
         }
       }
 
@@ -278,7 +287,7 @@ export class Bend extends Modifier {
     if (last_bend.type === Bend.UP) {
       renderArrowHead(last_bend.x + last_drawn_width, bend_height);
     } else if (last_bend.type === Bend.DOWN) {
-      renderArrowHead(last_bend.x + last_drawn_width, start.y, -1);
+      for (const y of stringYs) renderArrowHead(last_bend.x + last_drawn_width, y, -1);
     }
     // VexflowPatch: reset draw_width, so that bend doesn't get longer every re-render
     for (let i = 0; i < phrase.length; ++i) {
