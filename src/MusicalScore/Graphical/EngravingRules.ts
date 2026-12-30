@@ -244,6 +244,11 @@ export class EngravingRules {
      * Existing XML beams are controlled separately by TabBeamsRendered.
      */
     public TabRhythmRendered: boolean;
+    /** Share peaks and interval labels for visible chord bends with identical movements and timing. Default false.
+     * Each participating string keeps its own curve; unequal bends and pre-bends stay separate.
+     * Set before load(), or call updateGraphic() before render() after changing it.
+     */
+    public TabBendSharedPeaks: boolean;
     public TabBeamsRendered: boolean;
     /** The highest fret of the fretboard, for the tablature of a transposed sheet: a note whose transposed fret would be above it
      *  (or below 0) is moved to another string, see TabFretTransposer. Default 24. */
@@ -1015,6 +1020,7 @@ export class EngravingRules {
         this.TabTupletYOffsetEffects = 1.5;
         this.TabTupletsBracketed = true;
         this.TabRhythmRendered = false;
+        this.TabBendSharedPeaks = false;
         this.TabBeamsRendered = true;
         this.TabTransposeMaxFret = 24;
         this.TabKeySignatureRendered = false; // standard not to render for tab scores

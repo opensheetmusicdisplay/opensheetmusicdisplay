@@ -776,6 +776,7 @@ function setOsmdTestOptionsBeforeLoad(sampleFilename, options, osmdInstance) {
     const isTestTabTieXmlPlacement = sampleFilename.startsWith("test_tab_tie_xml_placement.");
     const isTestTabNoteColors = sampleFilename.startsWith("test_tab_note_colors.");
     const isTestTabFretFontWeight = sampleFilename.startsWith("test_tab_fret_font_weight.");
+    const isTestTabBendSharedPeaks = sampleFilename.startsWith("test_tab_bend_shared_peaks.");
     const isTestTabs4Strings = sampleFilename.includes("test_tabs_4_strings");
     const isTestFingeringLeft = sampleFilename.includes("test_fingering_left");
     const isTestArticulationAboveNote = sampleFilename.includes("test_accent_above_except_piano_left_hand");
@@ -904,6 +905,9 @@ function setOsmdTestOptionsBeforeLoad(sampleFilename, options, osmdInstance) {
     }
     if (isTestTabFretFontWeight) {
         osmdInstance.EngravingRules.TabFretFontWeight = "bold";
+    }
+    if (isTestTabBendSharedPeaks) {
+        osmdInstance.EngravingRules.TabBendSharedPeaks = true;
     }
     if (isTestTabs4Strings) {
         osmdInstance.EngravingRules.TabKeySignatureSpacingAdded = false;
