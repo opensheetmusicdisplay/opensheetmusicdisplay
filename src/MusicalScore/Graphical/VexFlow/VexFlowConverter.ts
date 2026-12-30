@@ -991,6 +991,8 @@ export class VexFlowConverter {
             }
         }
 
+        VexFlowConverter.addNoteheadParentheses(vfnote, notes);
+
         // tremolo between two notes: lengthen the stem if necessary to make room for the strokes (e.g. for 4+ strokes),
         //   as recommended by Gould (Behind Bars). The strokes are drawn in VexFlowMusicSheetDrawer.drawTremolosBetweenNotes().
         let tremoloBetweenNotes: TremoloBetweenNotes;
@@ -1033,6 +1035,35 @@ export class VexFlowConverter {
             vfnote.addDotToAll();
         }
         return vfnote;
+    }
+
+    /**
+     * Adds parentheses around the noteheads that have <notehead parentheses="yes">. Marked notes of a chord that are
+     * next to each other, a third apart or closer, share one pair, as separate ones would overlap.
+     * @param notes the notes of the VexFlow note, in the order of its keys
+     */
+    private static addNoteheadParentheses(vfnote: VF.StaveNote, notes: GraphicalNote[]): void {
+        const marked: boolean[] = notes.map((note: GraphicalNote): boolean => {
+            const sourceNote: Note = note.sourceNote;
+            // also hidden notes, which PrintObject can show in a later render: the modifier skips transparent heads
+            return sourceNote.NoteheadParentheses && !sourceNote.isRest() &&
+                sourceNote.Notehead?.Shape !== NoteHeadShape.NONE;
+        });
+        const lines: number[] = vfnote.getKeyProps().map((props: any): number => props.line);
+        for (let first: number = 0; first < notes.length; first++) {
+            if (!marked[first]) {
+                continue;
+            }
+            // also the next marked notes a third or less above, past unmarked ones: separate pairs would cross
+            const indices: number[] = [first];
+            for (let next: number = first + 1; next < notes.length && lines[next] - lines[indices[indices.length - 1]] <= 1; next++) {
+                if (marked[next]) {
+                    indices.push(next);
+                }
+            }
+            vfnote.addModifier(first, new (VF as any).NoteheadParentheses(indices));
+            first = indices[indices.length - 1];
+        }
     }
 
     public static generateArticulations(vfnote: VF.StemmableNote, gNote: GraphicalNote,

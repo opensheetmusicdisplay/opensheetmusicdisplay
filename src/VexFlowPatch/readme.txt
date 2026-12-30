@@ -18,6 +18,9 @@ and a file patched later would otherwise stay patched in node_modules when build
 When patching one of them, its diff then only shows the patch (the "// VexFlowPatch:" lines).
 Left out: the fonts that vexflow 1.2.93 doesn't import (fonts/gonville*.js, custom_glyphs.js, microtonal.js).
 
+accidental.js (custom addition):
+format(): don't count the width of notehead parentheses twice
+
 articulation.js (custom addition):
 respect modifier.y_shift (y_shift affects y position of rendering)
 breath mark support
@@ -36,6 +39,9 @@ fix beam not covering last note's stem: fix end X position to use Stem.WIDTH ins
 clef.js (merged vexflow 4):
 open group to get SVG group+class for clef
 
+dot.js, modifiercontext.js (custom addition):
+format NoteheadParentheses before the dots and accidentals, and place the dots outside them
+
 font/vexflow_font.js (merged vexflow 4):
 add glyphs for whole and half rests with ledger lines (#1142)
   note that custom_glyphs.js is not used in the build, so it's unnecessary to modify it.
@@ -45,6 +51,10 @@ comment out unnecessary error thrown, which prevents the fix to
   layouting improvements with whole measure rests and e.g. 12/8 rhythm in #1187.
   (custom addition, unnecessary in vexflow 4)
 fix x set to NaN when totalTicks = 0 (bugfix for some tab scores, not sure if fixed in vexflow 4)
+
+frethandfinger.js, stringnumber.js (custom addition):
+format(): keep numbers beside a displaced head clear of it and of notehead parentheses
+draw(): draw numbers right of a flagged second with notehead parentheses right of the flag
 
 glyph.js (custom addition):
 cache outline bounding boxes, glyph widths and scaled outline segments, and hand outlines to OSMD's geometric skyline context directly (performance, #1681, #1704, #1712, #1713, #1786)
@@ -58,6 +68,9 @@ gracenotegroup.js (custom addition, needs check if necessary in vexflow 4):
 check for gracenotegroup.spacing set, to allow e.g. spacing = 0 by default.
 (with previous default 4, spacing is way too large unnecessarily, in most cases)
 
+index.js (custom addition):
+export NoteheadParentheses
+
 keysignature.js (merged vexflow 4):
 open group to get SVG group+class for key signature
 
@@ -66,6 +79,10 @@ Fix end_x ("right") position not adding padding / subtracting length for wide en
 
 notehead.js (custom addition):
 add stem_up_y_shift and stem_down_y_shift to shift notehead (independent of stem length)
+
+noteheadparentheses.js (new file, vexflow 4 has a Parenthesis modifier):
+parentheses around noteheads (<notehead parentheses="yes">), one pair around marked chord notes next to each other
+measure ledger lines at glyph_font_scale, matching StaveNote.drawLedgerLines(), including grace and cue notes
 
 ornament.js (custom addition):
 respect Modifier.Position.BELOW in draw() (placement="below" in MusicXML)
@@ -134,6 +151,8 @@ drawLedgerLines(): size the ledger lines by the note's glyph_font_scale, so that
 align each flag's left edge with the stem, tuck its tip into the flag according to stem width and start the stem
   at the widest point of standard tilted black and half-note heads, without changing layout or beam ends (#1593)
   On grace and cue notes cap the inset so the stem stays inside the first flag lobe.
+getBoundingBox(): include notehead parentheses (see noteheadparentheses.js)
+getTieRightX(), getTieLeftX(): start and end a tie, a grace note's slur and a tuplet bracket outside the note's notehead parentheses
 
 staverepetition.js (fixed vexflow 4):
 add TO_CODA enum to type() and draw()

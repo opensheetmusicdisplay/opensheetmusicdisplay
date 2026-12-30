@@ -784,7 +784,10 @@ export class StaveNote extends StemmableNote {
       maxY += halfLineSpacing;
     }
 
-    return new BoundingBox(x, minY, w, maxY - minY);
+    const boundingBox = new BoundingBox(x, minY, w, maxY - minY);
+    // VexFlowPatch: notehead parentheses reach further than the noteheads, e.g. above a whole note
+    this.getParenthesesBoxes().forEach(box => boundingBox.mergeWith(box));
+    return boundingBox;
   }
 
   // Gets the line number of the top or bottom note in the chord.
@@ -900,14 +903,22 @@ export class StaveNote extends StemmableNote {
     let tieStartX = this.getAbsoluteX();
     tieStartX += this.getGlyphWidth() + this.x_shift + this.extraRightPx;
     if (this.modifierContext) tieStartX += this.modifierContext.getExtraRightPx();
-    return tieStartX;
+    // VexFlowPatch: start a tie right of the note's parentheses, which can go around a displaced head
+    return Math.max(tieStartX, ...this.getParenthesesBoxes().map(box => box.getX() + box.getW()));
+  }
+
+  // VexFlowPatch: the boxes of the note's drawn notehead parentheses, for getBoundingBox(), getTieRightX() and getTieLeftX()
+  getParenthesesBoxes() {
+    return this.modifiers.filter(modifier => modifier.getCategory() === 'noteheadparentheses')
+      .map(modifier => modifier.getBoundingBox()).filter(box => box);
   }
 
   // Get the ending `x` coordinate for a `StaveTie`
   getTieLeftX() {
     let tieEndX = this.getAbsoluteX();
     tieEndX += this.x_shift - this.extraLeftPx;
-    return tieEndX;
+    // VexFlowPatch: end a tie or a grace note's slur, and start a tuplet bracket, left of the note's parentheses
+    return Math.min(tieEndX, ...this.getParenthesesBoxes().map(box => box.getX()));
   }
 
   // Get the stave line on which to place a rest
@@ -1209,6 +1220,7 @@ export class StaveNote extends StemmableNote {
   }
 
   // Draw the ledger lines between the stave and the highest/lowest keys
+  // VexFlowPatch: note: NoteheadParentheses.getLedgerLine() and format() compute the same widths
   drawLedgerLines() {
     const {
       stave, glyph,

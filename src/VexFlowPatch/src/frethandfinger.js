@@ -5,6 +5,7 @@
 
 import { Vex } from './vex';
 import { Modifier } from './modifier';
+import { NoteheadParentheses } from './noteheadparentheses'; // VexFlowPatch
 
 /**
  * @constructor
@@ -16,6 +17,9 @@ export class FretHandFinger extends Modifier {
   static format(nums, state) {
     const { left_shift, right_shift } = state;
     const num_spacing = 1;
+    // VexFlowPatch: the shifts that only notehead parentheses made don't count as room for a displaced head
+    const parenthesesLeft = state.parentheses_left_width || 0;
+    const parenthesesRight = state.parentheses_right_width || 0;
 
     if (!nums || nums.length === 0) return false;
 
@@ -32,10 +36,10 @@ export class FretHandFinger extends Modifier {
       if (note !== prev_note) {
         for (let n = 0; n < note.keys.length; ++n) {
           const props_tmp = note.getKeyProps()[n];
-          if (left_shift === 0) {
+          if (left_shift === parenthesesLeft) {
             shiftLeft = props_tmp.displaced ? note.getExtraLeftPx() : shiftLeft;
           }
-          if (right_shift === 0) {
+          if (right_shift === parenthesesRight) {
             shiftRight = props_tmp.displaced ? note.getExtraRightPx() : shiftRight;
           }
         }
@@ -74,8 +78,9 @@ export class FretHandFinger extends Modifier {
 
       const numWidth = num.getWidth() + num_spacing;
       if (pos === Modifier.Position.LEFT) {
-        num.setXShift(left_shift + numShiftL);
-        num_shift = left_shift + numWidth; // spacing
+        // VexFlowPatch: numShiftL and state.left_shift have the parentheses' width already
+        num.setXShift(left_shift + numShiftL - parenthesesLeft);
+        num_shift = left_shift + numWidth - parenthesesLeft; // spacing
         xWidthL = num_shift > xWidthL ? num_shift : xWidthL;
       } else if (pos === Modifier.Position.RIGHT) {
         num.setXShift(numShiftR);
@@ -125,7 +130,8 @@ export class FretHandFinger extends Modifier {
 
     this.setRendered();
     const ctx = this.context;
-    const start = this.note.getModifierStartXY(this.position, this.index);
+    // VexFlowPatch: clear of notehead parentheses on a flagged second
+    const start = this.note.getModifierStartXY(this.position, this.index, NoteheadParentheses.startOptions(this.note));
     let dot_x = start.x + this.x_shift + this.x_offset;
     let dot_y = start.y + this.y_shift + this.y_offset + 5;
 

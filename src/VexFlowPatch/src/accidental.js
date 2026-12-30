@@ -295,7 +295,8 @@ export class Accidental extends Modifier {
     });
 
     // update the overall layout with the full width of the accidental shapes:
-    state.left_shift += totalShift;
+    // VexFlowPatch: totalShift starts at state.left_shift, which has the width of the left notehead parenthesis already
+    state.left_shift += totalShift - (state.parentheses_left_width || 0);
   }
 
   // Helper function to determine whether two lines of accidentals collide vertically

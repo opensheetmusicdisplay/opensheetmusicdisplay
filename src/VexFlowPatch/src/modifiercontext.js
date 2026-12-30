@@ -19,6 +19,7 @@ import { Ornament } from './ornament';
 import { Annotation } from './annotation';
 import { Bend } from './bend';
 import { Vibrato } from './vibrato';
+import { NoteheadParentheses } from './noteheadparentheses'; // VexFlowPatch
 
 // To enable logging for this class. Set `Vex.Flow.ModifierContext.DEBUG` to `true`.
 function L(...args) { if (ModifierContext.DEBUG) Vex.L('Vex.Flow.ModifierContext', args); }
@@ -44,6 +45,7 @@ export class ModifierContext {
     // modifiers are formatted and rendered before higher ones.
     this.PREFORMAT = [
       StaveNote,
+      NoteheadParentheses, // VexFlowPatch
       Dot,
       FretHandFinger,
       Accidental,
