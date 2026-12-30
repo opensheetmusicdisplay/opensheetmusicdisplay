@@ -1019,12 +1019,18 @@ export abstract class MusicSheetCalculator {
             this.placeWordsBesideSameTimeDynamic(multiExpression, staffLine, measures[staffIndex], combinedExprString,
                                                  fontStyle, placement, fontHeight, firstWords);
         const dashes: Dashes = wordsEntries.find((entry: MultiExpressionEntry): boolean => entry.expression.Dashes !== undefined)?.expression.Dashes;
+        // words sharing the label with words that keep their position (e.g. with a default-x) stay where they were
+        const directiveX: number = wordsEntries.every((entry: MultiExpressionEntry): boolean => entry.expression.IsDirective) ?
+            this.getDirectiveX(measures[staffIndex]) : undefined;
+        if (directiveX !== undefined) {
+            relative.x = directiveX;
+        }
         const graphLabel: GraphicalLabel  = besideDynamic ?? this.calculateLabel(staffLine,
                                                                 relative, combinedExprString,
                                                                 fontStyle,
                                                                 placement,
                                                                 fontHeight,
-                                                                undefined,
+                                                                directiveX !== undefined ? TextAlignmentEnum.LeftBottom : undefined,
                                                                 undefined,
                                                                 dashes ? this.getDashesEndXInStaffLine(dashes, staffLine) : undefined);
         graphLabel.SVGClass = "osmd-words";
@@ -2472,6 +2478,17 @@ export abstract class MusicSheetCalculator {
         return;
     }
 
+    /**
+     * Returns the x position (relative to the staffline) of the left side of words with MusicXML's `directive="yes"` at the
+     * start of a measure: the time signature, or without one the first element of the measure (at a system start, the first
+     * note or rest).
+     * Undefined, as here without a renderer's implementation, to place them like other words.
+     * @param measure the measure of the words
+     */
+    protected getDirectiveX(measure: GraphicalMeasure): number {
+        return undefined;
+    }
+
     /** Creates the label of an expression's text (words, a tempo text ...) with its margins, not yet positioned: for
      *  calculateLabel(), which places it by the sky/bottom line, and placeWordsBesideSameTimeDynamic(). */
     protected createExpressionLabel(staffLine: StaffLine,
@@ -2849,8 +2866,12 @@ export abstract class MusicSheetCalculator {
                 if (this.rules.CompactMode) {
                     textAlignment = TextAlignmentEnum.LeftBottom;
                 }
+                const directiveX: number = entry.Expression.IsDirective ? this.getDirectiveX(measures[verticalIndex]) : undefined;
+                if (directiveX !== undefined) {
+                    textAlignment = TextAlignmentEnum.LeftBottom;
+                }
                 const graphLabel: GraphicalLabel = this.calculateLabel(staffLine,
-                                                                       relative,
+                                                                       directiveX !== undefined ? new PointF2D(directiveX, 0) : relative,
                                                                        entry.label,
                                                                        multiTempoExpression.getFontstyleOfFirstEntry(),
                                                                        entry.Expression.Placement,

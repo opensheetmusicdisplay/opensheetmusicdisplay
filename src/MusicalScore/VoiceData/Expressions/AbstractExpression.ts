@@ -13,6 +13,9 @@ export class AbstractExpression {
     /** The dashed line that extends the expression's text up to where it stops applying, e.g. "cresc. - - - -":
      *  MusicXML `<dashes>`. Undefined if the text has none. */
     public Dashes: Dashes;
+    /** Words at the start of a measure in a `<direction directive="yes">`: their left side is aligned with the time signature,
+     *  or without one with the first element of the measure, see MusicSheetCalculator.getDirectiveX(). */
+    public IsDirective: boolean;
 
     constructor(placement: PlacementEnum) {
         this.placement = placement;
