@@ -866,6 +866,11 @@ export class StaveNote extends StemmableNote {
     if (this.stem) {
       const { y_top, y_bottom } = this.getNoteHeadBounds();
       this.stem.setYBounds(y_top, y_bottom);
+      // VexFlowPatch: the black and half-note glyphs share the same tilted outer contour.
+      const head = !this.getTopGlyph() && this.glyph.code_head;
+      const scale = this.render_options.glyph_font_scale / Flow.DEFAULT_NOTATION_FONT_SCALE;
+      this.stem.headInset = head === 'vb' || head === 'v81' ? 1.5 * scale : 0;
+      this.stem.hollowHeadScale = head === 'v81' ? scale : 0;
     }
 
     return this;
@@ -1310,7 +1315,8 @@ export class StaveNote extends StemmableNote {
     if (glyph.flag && shouldRenderFlag) {
       const { y_top, y_bottom } = this.getNoteHeadBounds();
       const noteStemHeight = stem.getHeight();
-      const flagX = this.getStemX();
+      // VexFlowPatch: all flags have a straight left edge, at a different offset for each glyph.
+      const flagX = this.getStemX() - Stem.WIDTH / 2 - this.flag.bbox.getX();
       // FIXME: What's with the magic +/- 2
       const flagY = this.getStemDirection() === Stem.DOWN
         // Down stems have flags on the left
@@ -1352,7 +1358,15 @@ export class StaveNote extends StemmableNote {
 
     if (this.stem) {
       this.context.openGroup('stem', null, { pointerBBox: true, mergeIntoChild: true }); // VexFlowPatch: mergeIntoChild
-      this.stem.setContext(this.context).draw();
+      // VexFlowPatch: near the narrowest flag's tip the outline widens about 1 px per 2 px of height.
+      // Past the default 1.5 px stem width, move the tip twice as far for each extra pixel of width.
+      let tipInset = this.hasFlag() ? Stem.WIDTH + Math.max(0, Stem.WIDTH - 1.5) : 0;
+      // At the 0.66 grace/cue scale, keep both corners in the first flag lobe.
+      // A 3 px stem fits at insets of 3.2 to 3.8 px for eighths and 2.1 to 2.8 px for shorter notes.
+      if (this.render_options.glyph_font_scale < Flow.DEFAULT_NOTATION_FONT_SCALE) {
+        tipInset = Math.min(tipInset, this.duration === '8' ? 3.5 : 2.5);
+      }
+      this.stem.setContext(this.context).draw(tipInset);
       this.context.closeGroup();
     }
   }
