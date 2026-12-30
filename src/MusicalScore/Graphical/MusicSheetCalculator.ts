@@ -963,6 +963,11 @@ export abstract class MusicSheetCalculator {
         throw new Error(this.abstractNotImplementedErrorMessage);
     }
 
+    /** Position the ending brackets above the repetition instructions, once all their measures have been laid out. */
+    protected layoutVoltas(): void {
+        return;
+    }
+
     /**
      * Calculate all the Mood and Unknown Expressions for a single [[MultiExpression]]: its words, drawn together in one label.
      * A verbal crescendo or diminuendo at the same position (e.g. "cresc.") is not part of the label: it's drawn as a dynamic
@@ -5249,6 +5254,7 @@ export abstract class MusicSheetCalculator {
                 activeVoltaSpans.pop();
             }
         }
+        this.layoutVoltas();
     }
 
     private calculateRepetitionEndings(): void {
