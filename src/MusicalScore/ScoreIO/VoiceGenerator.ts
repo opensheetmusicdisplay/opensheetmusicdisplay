@@ -77,6 +77,12 @@ export class VoiceGenerator {
   /** The tuplet of the chord whose part on another staff continueChordInStaffEntry() created, if its first note is in one: the
    *  part's notes join it, also after the first note stopped it (see handleTimeModificationNode()). */
   private chordPartTuplet: Tuplet;
+  /** The numbers of this voice's slurs that started on a grace note and whose stop wasn't read yet. Vexflow draws those, from
+   *  the grace notes to their main note (see VoiceEntry.GraceSlur), so their start isn't read. Their stop, on a later grace
+   *  note or on the main note, isn't read either: it would end no open slur and wait as the end of a cross-staff slur, which
+   *  another staff's slur with the same number, starting in the measure, would then take
+   *  (test_slur_grace_notes_number_of_other_staff.musicxml). A main note that starts a slur with the number takes it over. */
+  private graceSlurStartNumbers: Set<string> = new Set();
 
   public get GetVoice(): Voice {
     return this.voice;
@@ -182,7 +188,10 @@ export class VoiceGenerator {
         if (this.slurReader !== undefined &&
             (slurElements.length > 0 || slideElements.length > 0 || glissElements.length > 0) &&
             !this.currentNote.ParentVoiceEntry.IsGrace) {
-          this.slurReader.addSlur(slurElements, this.currentNote);
+          this.slurReader.addSlur(this.withoutGraceSlurStops(slurElements), this.currentNote);
+          for (const startNumber of this.slurStartNumbers(slurElements)) {
+            this.graceSlurStartNumbers.delete(startNumber);
+          }
           if (slideElements.length > 0) {
             this.slurReader.addSlur(slideElements, this.currentNote);
           }
@@ -191,10 +200,15 @@ export class VoiceGenerator {
           }
         } else if (this.slurReader !== undefined && this.currentNote.ParentVoiceEntry.IsGrace) {
           // A slur that starts on a grace note is drawn by VexFlow, from the grace notes to their main note (see VoiceEntry.GraceSlur).
-          //   One that stops on a grace note (e.g. from a trilled note to its termination) is read like any other slur.
-          const slurStopElements: IXmlElement[] = slurElements.filter((slurElement: IXmlElement) => slurElement.attribute("type")?.value === "stop");
+          //   One that stops on a grace note (e.g. from a trilled note to its termination) is read like any other slur, unless
+          //   it started on an earlier grace note (see graceSlurStartNumbers).
+          const slurStopElements: IXmlElement[] = this.withoutGraceSlurStops(slurElements)
+            .filter((slurElement: IXmlElement) => slurElement.attribute("type")?.value === "stop");
           if (slurStopElements.length > 0) {
             this.slurReader.addSlur(slurStopElements, this.currentNote);
+          }
+          for (const startNumber of this.slurStartNumbers(slurElements)) {
+            this.graceSlurStartNumbers.add(startNumber);
           }
         }
         // read Tuplets
@@ -348,6 +362,23 @@ export class VoiceGenerator {
 
   public hasVoiceEntry(): boolean {
     return this.currentVoiceEntry !== undefined;
+  }
+
+  /** The slur elements without the stops of the slurs that started on a grace note, which are no longer open after this
+   *  (see graceSlurStartNumbers). */
+  private withoutGraceSlurStops(slurElements: IXmlElement[]): IXmlElement[] {
+    return slurElements.filter((slurElement: IXmlElement) => slurElement.attribute("type")?.value !== "stop" ||
+      !this.graceSlurStartNumbers.delete(this.slurNumber(slurElement)));
+  }
+
+  /** The numbers of the slurs that start in the slur elements. */
+  private slurStartNumbers(slurElements: IXmlElement[]): string[] {
+    return slurElements.filter((slurElement: IXmlElement) => slurElement.attribute("type")?.value === "start")
+      .map((slurElement: IXmlElement) => this.slurNumber(slurElement));
+  }
+
+  private slurNumber(slurElement: IXmlElement): string {
+    return slurElement.attribute("number")?.value ?? "1";
   }
 
   private readArticulations(notationNode: IXmlElement, currentVoiceEntry: VoiceEntry, currentNote: Note): void {

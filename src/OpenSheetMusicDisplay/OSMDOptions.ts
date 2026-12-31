@@ -71,8 +71,8 @@ export interface IOSMDOptions {
     /** Default color for all musical elements including key signature etc. Can be used for dark mode etc. Default undefined. */
     defaultColorMusic?: string;
     /** Default color for a note head (without stem). Default black (undefined).
-     * Only considered before loading a sample, not before render.
-     * To change the color after loading a sample and before render, use note(.sourceNote).NoteheadColor.
+     * Applies at the next render(), also when set with setOptions() after load().
+     * To color single noteheads, use note(.sourceNote).NoteheadColor.
      * The format is Vexflow format, either "#rrggbb" or "#rrggbboo" where <oo> is opacity (00 = transparent). All hex values.
      * E.g., a half-transparent red would be "#FF000080", invisible/transparent would be "#00000000" or "#12345600".
      */
@@ -218,8 +218,7 @@ export interface IOSMDOptions {
      */
     pageBackgroundColor?: string;
     /** This makes OSMD render on one single horizontal (staff-)line.
-     * This option should be set before loading a score. It only starts working after load(),
-     * calling setOptions() after load and then render() doesn't work in this case.
+     * Applies at the next render(), also when set with setOptions() after load().
      * Explicit system breaks still begin a new system below, e.g. with newSystemFromXML (see EngravingRules.RenderSingleHorizontalStaffline).
      */
     renderSingleHorizontalStaffline?: boolean;

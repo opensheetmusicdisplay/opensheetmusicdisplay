@@ -125,7 +125,7 @@ export class Stem extends Element {
   }
 
   // Render the stem onto the canvas
-  draw() {
+  draw(tipInset = 0) {
     this.setRendered();
     if (this.hide) return;
     const ctx = this.checkContext();
@@ -151,15 +151,30 @@ export class Stem extends Element {
     // The offset from the stem's base which is required fo satisfy the stemlet height
     const stemletYOffset = this.isStemlet
       ? stemHeight - this.stemletHeight * this.stem_direction
-      : 0;
+      : (this.headInset || 0) * stem_direction;
 
     // Draw the stem
     ctx.save();
     this.applyStyle(ctx);
     ctx.beginPath();
-    ctx.setLineWidth(Stem.WIDTH);
-    ctx.moveTo(stem_x, stem_y - stemletYOffset);
-    ctx.lineTo(stem_x, stem_y - stemHeight - (this.renderHeightAdjustment * stem_direction));
+    const tipY = stem_y - stemHeight - ((this.renderHeightAdjustment - tipInset) * stem_direction);
+    // VexFlowPatch: v81's rim narrows to 1.29 px and its opening ends 3.82 px from the center.
+    // Keep one stroke for styling on both backends. Only its outer strip reaches the head's widest point.
+    const scale = !this.isStemlet && this.hollowHeadScale;
+    if (scale && Stem.WIDTH > 1.2 * scale) {
+      const width = 1.2 * scale;
+      const strips = Math.ceil(Stem.WIDTH / width);
+      ctx.setLineWidth(width);
+      for (let i = 0; i < strips; i++) {
+        const x = stem_x + (0.5 - i / (strips - 1)) * (Stem.WIDTH - width) * stem_direction;
+        ctx.moveTo(x, stem_y - (i === 0 ? stemletYOffset : 4 * scale * stem_direction));
+        ctx.lineTo(x, tipY);
+      }
+    } else {
+      ctx.setLineWidth(Stem.WIDTH);
+      ctx.moveTo(stem_x, stem_y - stemletYOffset);
+      ctx.lineTo(stem_x, tipY);
+    }
     if (ctx.svg) {
         const strokeAttributes = {class: Vex.Prefix("stem")};
         if (this.id) {
