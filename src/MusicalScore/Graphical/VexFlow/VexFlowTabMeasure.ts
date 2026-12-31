@@ -267,6 +267,22 @@ export class VexFlowTabMeasure extends VexFlowMeasure {
      public addClefAtBegin(clef: ClefInstruction): void {
         if (clef.ClefType === ClefEnum.TAB) {
             super.addClefAtBegin(clef);
+            const tuning: string[] = this.parentSourceMeasure.TabTuningNames[this.ParentStaff.idInMusicSheet];
+            if (!this.rules.TabTuningLettersRendered || tuning?.length !== this.ParentStaff.StafflineCount ||
+                !Array.from(tuning).every(Boolean)) {
+                return;
+            }
+            const labels: string[] = tuning.slice().reverse(); // MusicXML numbers lines from bottom to top
+            const font: string = VexFlowConverter.vexFlowTextCssFont("8pt Arial", this.rules);
+            const width: number = Math.max(...labels.map(label =>
+                this.rules.TextMeasurer.computeTextWidthInCssFont?.(label, font) ?? VF.textWidth(label)));
+            for (const modifier of this.stave.getModifiers()) {
+                if (modifier.getCategory() === "clefs" && modifier.getPosition() === VF.StaveModifier.Position.BEGIN) {
+                    // VexFlowPatch: native clef formatting and drawing, with the page color behind the string names.
+                    (modifier as any).setTuningLetters(labels, font, width, this.rules.PageBackgroundColor);
+                }
+            }
+            this.updateInstructionWidth();
         }
         // else return; // we don't need clefs in tabs.
      }
