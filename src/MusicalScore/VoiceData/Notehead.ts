@@ -70,6 +70,8 @@ export class Notehead {
                 return NoteHeadShape.NONE;
             case "x":
                 return NoteHeadShape.X;
+            case "slashed":
+                return NoteHeadShape.SLASHED;
             case "slash":
                 return NoteHeadShape.SLASH;
             case "diamond":
@@ -106,6 +108,7 @@ export enum NoteHeadShape {
     TRIANGLE,
     TRIANGLE_INVERTED,
     X,
+    SLASHED,
     // TODO: Add the rest from https://usermanuals.musicxml.com/MusicXML/Content/ST-MusicXML-notehead-value.htm
     // currently all Vexflow supported shapes present
 }

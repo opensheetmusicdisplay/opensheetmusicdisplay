@@ -544,7 +544,7 @@ export class StaveNote extends StemmableNote {
       stroke_px: noteStruct.stroke_px || StaveNote.DEFAULT_LEDGER_LINE_OFFSET,
     });
 
-    this.calculateKeyProps();
+    this.calculateKeyProps(noteStruct.head_options);
     this.buildStem();
 
     // Set the stem direction
@@ -644,6 +644,7 @@ export class StaveNote extends StemmableNote {
         displaced,
         stem_direction: stemDirection,
         custom_glyph_code: noteProps.code,
+        ...noteProps.headOptions,
         glyph_font_scale: this.render_options.glyph_font_scale,
         x_shift: noteProps.shift_right,
         stem_up_x_offset: noteProps.stem_up_x_offset,
@@ -676,7 +677,7 @@ export class StaveNote extends StemmableNote {
   }
 
   // Calculates and stores the properties for each key in the note
-  calculateKeyProps() {
+  calculateKeyProps(headOptions) {
     let lastLine = null;
     for (let i = 0; i < this.keys.length; ++i) {
       const key = this.keys[i];
@@ -720,6 +721,8 @@ export class StaveNote extends StemmableNote {
       }
 
       lastLine = line;
+      // VexFlowPatch: keep per-head options attached to their keys through sorting and stem changes.
+      if (headOptions) props.headOptions = headOptions[i];
       this.keyProps.push(props);
     }
 
@@ -871,6 +874,11 @@ export class StaveNote extends StemmableNote {
       const scale = this.render_options.glyph_font_scale / Flow.DEFAULT_NOTATION_FONT_SCALE;
       this.stem.headInset = head === 'vb' || head === 'v81' ? 1.5 * scale : 0;
       this.stem.hollowHeadScale = head === 'v81' ? scale : 0;
+      // VexFlowPatch: a filled slash's short side ends 0.4 spaces from its center (see drawSlashNoteHead).
+      const stemHead = this.note_heads[this.getStemDirection() === Stem.UP ? 0 : this.note_heads.length - 1];
+      if (stemHead.note_type === 's' && Flow.durationToNumber(this.duration) > 2) {
+        this.stem.headInset = 0.4 * stave.getSpacingBetweenLines() * scale * stemHead.headScale;
+      }
     }
 
     return this;
@@ -1025,7 +1033,8 @@ export class StaveNote extends StemmableNote {
   // * `index`: The index of the key that we're modifying
   // * `modifier`: The modifier to add
   addModifier(index, modifier) {
-    modifier.setNote(this);
+    // VexFlowPatch: dots and accidentals on a cue head in a regular chord use grace-note sizing.
+    modifier.setNote(this, this.note_heads[index]?.headScale < 1);
     modifier.setIndex(index);
     this.modifiers.push(modifier);
     this.setPreFormatted(false);

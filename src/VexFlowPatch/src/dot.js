@@ -112,10 +112,11 @@ export class Dot extends Modifier {
 
   getCategory() { return Dot.CATEGORY; }
 
-  setNote(note) {
+  setNote(note, cueHead = false) {
     this.note = note;
 
-    if (this.note.getCategory() === 'gracenotes') {
+    // VexFlowPatch: also size the dot of a cue head in a mixed chord.
+    if (this.note.getCategory() === 'gracenotes' || cueHead) {
       this.radius *= 0.50;
       this.setWidth(3);
     }

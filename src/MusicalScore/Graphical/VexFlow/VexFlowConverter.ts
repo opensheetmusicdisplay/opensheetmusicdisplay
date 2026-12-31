@@ -238,6 +238,7 @@ export class VexFlowConverter {
         const codeStart: string = "/";
         const codeFilled: string = notehead.Filled ? "2" : "1"; // filled/unfilled notehead code in most vexflow glyphs
         switch (notehead.Shape) {
+            case NoteHeadShape.SLASHED:
             case NoteHeadShape.NORMAL:
                 return "";
             case NoteHeadShape.NONE:
@@ -729,12 +730,17 @@ export class VexFlowConverter {
         };
 
         const firstNote: Note = gve.notes[0].sourceNote;
-        if (firstNote.IsCueNote) {
-            vfnoteStruct.glyph_font_scale = VF.DEFAULT_NOTATION_FONT_SCALE * VF.GraceNote.SCALE;
-            vfnoteStruct.stroke_px = VF.GraceNote.LEDGER_LINE_OFFSET;
+        // GraceNote already scales every head, including cue heads in a grace chord.
+        const graceSized: boolean = gve.parentVoiceEntry.IsGrace || notes.every((note: GraphicalNote): boolean => note.sourceNote.IsCueNote);
+        if (notes.some((note: GraphicalNote): boolean => (!graceSized && note.sourceNote.IsCueNote) ||
+            note.sourceNote.Notehead?.Shape === NoteHeadShape.SLASHED)) {
+            vfnoteStruct.head_options = notes.map(({ sourceNote }: GraphicalNote) => ({
+                scale: !graceSized && sourceNote.IsCueNote ? VF.GraceNote.SCALE : 1,
+                slashed: sourceNote.Notehead?.Shape === NoteHeadShape.SLASHED,
+            }));
         }
 
-        if (gve.parentVoiceEntry.IsGrace || gve.notes[0].sourceNote.IsCueNote) {
+        if (graceSized) {
             vfnote = new VF.GraceNote(vfnoteStruct);
         } else {
             vfnote = new VF.StaveNote(vfnoteStruct);
