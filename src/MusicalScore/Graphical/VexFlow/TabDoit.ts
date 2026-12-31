@@ -1,7 +1,7 @@
 import Vex from "vexflow";
 import VF = Vex.Flow;
 
-/** A straight, unpitched upward tail on its own TAB note/chord string. */
+/** A straight, unpitched upward tail on a TAB note or the uppermost marked string of a chord. */
 export class TabDoit extends VF.Modifier {
     public static get CATEGORY(): string { return "tabdoits"; }
     // Modifier extends VexFlow's Element at runtime, but its 1.x typings omit this method.

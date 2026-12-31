@@ -26,28 +26,31 @@ describe("Straight TAB doits", () => {
             element.getAttribute("fill") === "none") as unknown as SVGPathElement[];
     }
     function geometry(): string[] { return Array.from(div.querySelectorAll("path")).map(path => path.getAttribute("d")); }
-    function check(): void {
-        expect(paths(notes(0)[0])).to.have.length(1);
-        expect(paths(notes(1)[0])).to.have.length(2);
-        expect(paths(notes(2)[0])).to.have.length(0); expect(paths(notes(3)[0])).to.have.length(0);
+    function checkChord(string: number): void {
         const chord: VexFlowGraphicalNote[] = notes(1);
+        expect(paths(chord[0])).to.have.length(1);
         const modifiers: TabDoit[] = (chord[0].vfnote[0] as Vex.Flow.TabNote & {getModifiers(): Vex.Flow.Modifier[]})
             .getModifiers().filter(modifier => modifier instanceof TabDoit) as TabDoit[];
-        for (const note of chord) {
-            const modifier: TabDoit = modifiers.find(doit => doit.getIndex() === note.vfnote[1]);
-            const tail: SVGPathElement = paths(note)[modifiers.indexOf(modifier)];
-            const start: DOMPoint = tail.getPointAtLength(0);
-            const end: DOMPoint = tail.getPointAtLength(tail.getTotalLength());
-            const stringY: number = note.vfnote[0].getStave().getYForLine((note.sourceNote as TabNote).DisplayedStringNumberTab - 1);
-            expect(start.y).to.be.closeTo(stringY - 2, 0.02);
-            expect(end.x).to.be.greaterThan(start.x + 10); expect(end.y).to.be.lessThan(start.y - 10);
-        }
+        expect(modifiers).to.have.length(1);
+        const anchor: VexFlowGraphicalNote = chord.find(note => note.vfnote[1] === modifiers[0].getIndex());
+        expect((anchor.sourceNote as TabNote).DisplayedStringNumberTab).to.equal(string);
+        const tail: SVGPathElement = paths(chord[0])[0];
+        const start: DOMPoint = tail.getPointAtLength(0);
+        const end: DOMPoint = tail.getPointAtLength(tail.getTotalLength());
+        expect(start.y).to.be.closeTo(anchor.vfnote[0].getStave().getYForLine(string - 1) - 2, 0.02);
+        expect(end.x).to.be.greaterThan(start.x + 10); expect(end.y).to.be.lessThan(start.y - 10);
+    }
+    function check(): void {
+        expect(paths(notes(0)[0])).to.have.length(1);
+        checkChord(2);
+        expect(paths(notes(2)[0])).to.have.length(0); expect(paths(notes(3)[0])).to.have.length(0);
     }
 
     it("retains explicit straight markers per chord member, including split notation blocks and shape/style controls", async () => {
         await render(); check();
         expect(notes(0)[0].sourceNote instanceof TabNote).to.equal(true);
         expect((notes(0)[0].sourceNote as TabNote).StraightDoit).to.equal(true);
+        expect(notes(1).every(note => (note.sourceNote as TabNote).StraightDoit)).to.equal(true);
         expect((notes(2)[0].sourceNote as TabNote).StraightDoit).to.equal(false);
         for (const shape of [undefined, "curved"]) {
             const score: Document = sample(); const doit: Element = score.querySelector("doit");
@@ -62,10 +65,13 @@ describe("Straight TAB doits", () => {
         const extra: Element = split.createElement("notations"); extra.append(first.querySelector("articulations")); first.append(extra);
         await render(split); check();
         const chord: Element[] = Array.from(split.querySelectorAll("part > measure")[1].querySelectorAll("note"));
-        chord[0].querySelector("articulations").remove(); // Only the lower marked string receives a tail.
+        chord[0].querySelector("articulations").remove(); // An unmarked upper string must not receive the tail.
         await render(split);
-        expect(paths(notes(1)[0])).to.have.length(1);
-        expect(paths(notes(1)[0])[0].getPointAtLength(0).y).to.be.closeTo(notes(1)[0].vfnote[0].getStave().getYForLine(2) - 2, 0.02);
+        checkChord(3);
+        const reversed: Document = sample();
+        const members: Element[] = Array.from(reversed.querySelectorAll("part > measure")[1].querySelectorAll("note"));
+        members[1].querySelector("chord").remove(); members[0].prepend(reversed.createElement("chord")); members[0].before(members[1]);
+        await render(reversed); check();
     });
 
     it("reserves room for dense rhythms, bends and top tuplets without layout drift", async () => {
@@ -138,6 +144,10 @@ describe("Straight TAB doits", () => {
         const hidden: Document = sample(); hidden.querySelector("note").setAttribute("print-object", "no");
         await render(hidden); expect(paths(notes(0)[0])).to.have.length(0);
         osmd.EngravingRules.RenderHiddenNotes = true; osmd.updateGraphic(); osmd.render(); check();
+        const hiddenChord: Document = sample();
+        hiddenChord.querySelectorAll("part > measure")[1].querySelector("note").setAttribute("print-object", "no");
+        await render(hiddenChord); checkChord(3);
+        osmd.EngravingRules.RenderHiddenNotes = true; osmd.updateGraphic(); osmd.render(); checkChord(2);
         const score: Document = sample(); const main: Element = score.querySelector("note");
         const grace: Element = main.cloneNode(true) as Element; grace.prepend(score.createElement("grace"));
         grace.querySelector("duration").remove(); grace.querySelector("type").textContent = "eighth"; main.before(grace);
@@ -146,9 +156,21 @@ describe("Straight TAB doits", () => {
         const mainNote: VexFlowGraphicalNote = notes(0).find(note => !note.sourceNote.IsGraceNote);
         expect(paths(graceNote)).to.have.length(1); expect(paths(mainNote)).to.have.length(1);
         expect(paths(graceNote)[0].getBBox().width / paths(mainNote)[0].getBBox().width).to.be.closeTo(0.6, 0.02);
+        const voices: Document = sample(); const bar: Element = voices.querySelectorAll("part > measure")[1];
+        const members: Element[] = Array.from(bar.querySelectorAll("note"));
+        members[1].querySelector("chord").remove();
+        const backup: Element = voices.createElement("backup"); const duration: Element = voices.createElement("duration");
+        duration.textContent = "4"; backup.append(duration); members[1].before(backup);
+        for (let index: number = 0; index < members.length; index++) {
+            const voice: Element = voices.createElement("voice"); voice.textContent = String(index + 1);
+            members[index].insertBefore(voice, members[index].querySelector("type"));
+        }
+        await render(voices);
+        expect(notes(1)[0].vfnote[0]).not.to.equal(notes(1)[1].vfnote[0]);
+        for (const note of notes(1)) { expect(paths(note)).to.have.length(1); }
     });
 
-    it("paints the three upward tails on Canvas at their note anchors", async () => {
+    it("paints one upward tail per note or chord on Canvas", async () => {
         const pathsByContext: WeakMap<CanvasRenderingContext2D, {raw: DOMPoint, pixel: DOMPoint}[]> = new WeakMap();
         const painted: {points: DOMPoint[], canvas: HTMLCanvasElement}[] = [];
         const moveTo: typeof CanvasRenderingContext2D.prototype.moveTo = CanvasRenderingContext2D.prototype.moveTo;
@@ -170,7 +192,7 @@ describe("Straight TAB doits", () => {
             }
             stroke.call(this);
         });
-        await render(sample(), "canvas"); expect(painted).to.have.length(3);
+        await render(sample(), "canvas"); expect(painted).to.have.length(2);
         for (const path of painted) {
             const midpoint: DOMPoint = new DOMPoint((path.points[0].x + path.points[1].x) / 2, (path.points[0].y + path.points[1].y) / 2);
             const pixels: Uint8ClampedArray = path.canvas.getContext("2d").getImageData(Math.round(midpoint.x) - 1, Math.round(midpoint.y) - 1, 3, 3).data;
