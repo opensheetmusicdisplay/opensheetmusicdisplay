@@ -14,6 +14,7 @@ import { Arpeggio } from "../../VoiceData/Arpeggio";
 import { Voice } from "../../VoiceData/Voice";
 import { log } from "../../../Common/Logging";
 import { ClefEnum, ClefInstruction } from "../../VoiceData/Instructions/ClefInstruction";
+import { NoteHeadShape } from "../../VoiceData/Notehead";
 
 /** Endpoints supported by our patched VexFlow Bend (omitted from the VexFlow 1.x typings). */
 interface SpanBend extends VF.Bend {
@@ -62,7 +63,10 @@ export class VexFlowTabMeasure extends VexFlowMeasure {
             // create vex flow Notes:
             for (const gve of graphicalStaffEntry.graphicalVoiceEntries as VexFlowVoiceEntry[]) {
                 const isRest: boolean = gve.notes[0].sourceNote.isRest();
-                if (isRest) {
+                if (isRest && this.shouldDrawTabRest(gve)) {
+                    // Use the native rest lifecycle for formatting, SVG lookup, coloring and visibility.
+                    gve.vfStaveNote = VexFlowConverter.StaveNote(gve);
+                } else if (isRest) {
                     const ghostNotes: VF.GhostNote[] = VexFlowConverter.GhostNotes(gve.notes[0].sourceNote.Length);
                     gve.vfStaveNote = ghostNotes[0];
                     gve.vfGhostNotes = ghostNotes; // we actually need multiple ghost notes sometimes, see #1062 Sep. 23 2021 comment
@@ -185,6 +189,27 @@ export class VexFlowTabMeasure extends VexFlowMeasure {
         this.createInStaffInstructionVoice();
         //this.createArticulations();
         //this.createOrnaments();
+    }
+
+    /** TAB rests are useful for a standalone instrument, but duplicate its standard-notation staff's rests.
+     * Suppress a rest when another voice has a visible fret during it, including an earlier note still sounding.
+     * Hidden notes/voices and hidden bend-end frets do not block it; condensed rests supply their own glyph.
+     */
+    private shouldDrawTabRest(entry: VexFlowVoiceEntry): boolean {
+        if (!this.rules.TabRestsRendered || !entry.notes[0].sourceNote.isVisible() || entry.parentVoiceEntry.IsGrace ||
+            this.ParentStaff.ParentInstrument.Staves.some(staff => !staff.isTab) ||
+            this.rules.RenderMultipleRestMeasures && this.parentSourceMeasure.multipleRestMeasures) {
+            return false;
+        }
+        const start: Fraction = entry.parentVoiceEntry.Timestamp;
+        const end: Fraction = Fraction.plus(start, entry.notes[0].sourceNote.Length);
+        return !this.staffEntries.some(staffEntry => staffEntry.graphicalVoiceEntries.some(other =>
+            other.parentVoiceEntry.ParentVoice !== entry.parentVoiceEntry.ParentVoice && !other.parentVoiceEntry.IsGrace &&
+            other.parentVoiceEntry.Timestamp.lt(end) && other.notes.some(note => {
+                const source: TabNote = note.sourceNote as TabNote;
+                return !source.isRest() && source.isVisible() && source.FretVisible !== false && source.Notehead?.Shape !== NoteHeadShape.NONE &&
+                    start.lt(Fraction.plus(other.parentVoiceEntry.Timestamp, source.Length));
+            })));
     }
 
     /** Whether a visible single-note bend has MuseScore's hidden-fret endpoint at the bent pitch. */

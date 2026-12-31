@@ -589,8 +589,9 @@ export class VexFlowConverter {
                         // affects VexFlowStaffEntry.calculateXPosition()
                     }
                 }
-                //If we have more than one visible voice entry, shift the rests so no collision occurs
-                if (note.sourceNote.ParentStaff.Voices.length > 1) {
+                // Shift standard-notation rests away from the other voices' pitches. TAB suppresses fret overlaps before
+                // conversion (VexFlowTabMeasure); pitch-based shifting would move its rests even for hidden bend-end frets.
+                if (!gve.parentStaffEntry.parentMeasure.isTabMeasure && note.sourceNote.ParentStaff.Voices.length > 1) {
                     const restVoiceId: number = note.parentVoiceEntry.parentVoiceEntry.ParentVoice.VoiceId;
                     const isUpperVoiceRest: boolean = restVoiceId === 1 || restVoiceId === 5;
                     const restExtent: { above: number, below: number } = VexFlowConverter.RestExtents[duration];
