@@ -1897,8 +1897,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
                         yOffset = this.rules.TabTupletYOffsetBottom * 10;
                         if (location === VF.Tuplet.LOCATION_TOP) {
                             yOffset = this.rules.TabTupletYOffsetTop * -10;
-                            const firstNote: Note = tuplet.Notes[0][0];
-                            if (firstNote?.hasTabEffects()) {
+                            if (tuplet.Notes[0].some(note => note?.hasTabEffects())) {
                                 yOffset -= this.rules.TabTupletYOffsetEffects * 10;
                             }
                         }

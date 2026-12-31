@@ -12,6 +12,7 @@ import {AccidentalEnum} from "../../../Common/DataObjects/Pitch";
 import {NoteEnum} from "../../../Common/DataObjects/Pitch";
 import {VexFlowGraphicalNote} from "./VexFlowGraphicalNote";
 import { TabRhythmDot } from "./TabRhythmDot";
+import { TabDoit } from "./TabDoit";
 import {GraphicalNote} from "../GraphicalNote";
 import {SystemLinesEnum} from "../SystemLinesEnum";
 import {FontStyles} from "../../../Common/Enums/FontStyles";
@@ -1463,8 +1464,17 @@ export class VexFlowConverter {
         }
         // this fixes background color for rects around tab numbers if PageBackgroundColor set or transparent color unsupported.
 
+        let doitIndex: number = -1;
         for (let i: number = 0, len: number = notes.length; i < len; i += 1) {
             (notes[i] as VexFlowGraphicalNote).setIndex(vfnote, i);
+            if ((notes[i].sourceNote as TabNote).StraightDoit && notes[i].sourceNote.isVisible() &&
+                (doitIndex < 0 || tabPositions[i].str < tabPositions[doitIndex].str)) {
+                doitIndex = i;
+            }
+        }
+        // Like MuseScore, draw one tail per chord, anchored to its uppermost visible marked string.
+        if (doitIndex >= 0) {
+            vfnote.addModifier(new TabDoit(), doitIndex);
         }
 
         // VexFlow's Bend.format() moves each bend further right than the preceding bend of the same note.

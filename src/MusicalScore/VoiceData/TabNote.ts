@@ -25,6 +25,8 @@ export class TabNote extends Note {
     public FretVisible: boolean = true;
     /** Whether the fret number is drawn in parentheses, from `<notehead parentheses="yes">`. */
     public FretParentheses: boolean = false;
+    /** Explicit solid, straight MusicXML doit on this note, including an individual chord member. */
+    public StraightDoit: boolean = false;
 
     private stringNumberTab: number; // there can also be string numbers for e.g. violin in treble clef.
     private fretNumber: number;
@@ -61,7 +63,7 @@ export class TabNote extends Note {
     }
 
     public hasTabEffects(): boolean {
-        return this.bendArray?.length > 0;
+        return this.bendArray?.length > 0 || this.StraightDoit;
         // || this.vibratoStroke // vibratoStroke is handled by wavy-line (difference to public OSMD)
     }
 
