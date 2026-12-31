@@ -193,7 +193,7 @@ export class VexFlowTabMeasure extends VexFlowMeasure {
             return false;
         }
         const bend: TabBendSegment = first.BendArray[0];
-        if (bend.direction !== "up" || bend.bendalter <= 0) {
+        if (bend.direction !== "up" || bend.bendalter <= 0 || bend.preBend) {
             return false;
         }
         if (target.FretVisible !== false || first.StringNumberTab !== target.StringNumberTab || first.FretNumber !== target.FretNumber ||

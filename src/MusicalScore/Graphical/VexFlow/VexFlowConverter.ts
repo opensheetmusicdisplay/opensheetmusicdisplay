@@ -29,7 +29,7 @@ import { EngravingRules } from "../EngravingRules";
 import { Note, TremoloBetweenNotes, TremoloInfo } from "../../../MusicalScore/VoiceData/Note";
 import StaveNote = VF.StaveNote;
 import { ArpeggioType } from "../../VoiceData/Arpeggio";
-import { TabNote } from "../../VoiceData/TabNote";
+import { TabNote, TabBendSegment } from "../../VoiceData/TabNote";
 import { SourceStaffEntry } from "../../VoiceData/SourceStaffEntry";
 import { PlacementEnum } from "../../VoiceData/Expressions/AbstractExpression";
 import { GraphicalStaffEntry } from "../GraphicalStaffEntry";
@@ -1362,7 +1362,7 @@ export class VexFlowConverter {
     public static CreateTabNote(gve: GraphicalVoiceEntry): VF.TabNote {
         const tabPositions: {str: number, fret: number}[] = [];
         const notes: GraphicalNote[] = gve.notes.reverse();
-        const tabBends: { type: number, text: string }[][] = [];
+        const tabBends: { type: number, text: string, preBend?: boolean }[][] = [];
         const frac: Fraction = gve.notes[0].graphicalNoteLength;
         const isTuplet: boolean = gve.notes[0].sourceNote.NoteTuplet !== undefined;
         let duration: string = VexFlowConverter.durations(frac, isTuplet)[0];
@@ -1371,7 +1371,7 @@ export class VexFlowConverter {
         let isXNotehead: boolean = false;
         for (const note of gve.notes) {
             const tabNote: TabNote = note.sourceNote as TabNote;
-            const tabPhrases: { type: number, text: string }[] = [];
+            const tabPhrases: { type: number, text: string, preBend?: boolean }[] = [];
             tabBends.push(tabPhrases);
             let tabPosition: {str: number, fret: number} = {str: tabNote.DisplayedStringNumberTab, fret: tabNote.DisplayedFretNumber};
             if (!(note.sourceNote instanceof TabNote)) {
@@ -1393,11 +1393,11 @@ export class VexFlowConverter {
                 // Like Guitar Pro and MuseScore, a bend is labeled with how far the string is bent after it, from the unbent note:
                 //   a half step and another half step are "1/2" and "Full", a release that leaves a half step is "1/2".
                 let bentSemitones: number = 0;
-                tabNote.BendArray.forEach( function( bend: {bendalter: number, direction: string} ): void {
+                tabNote.BendArray.forEach( function( bend: TabBendSegment ): void {
                     if (bend.bendalter === 0) { return; }
                     if (bend.direction === "up") {
                         bentSemitones += Math.abs(bend.bendalter);
-                        tabPhrases.push({type: VF.Bend.UP, text: VexFlowConverter.bendText(bentSemitones)});
+                        tabPhrases.push({type: VF.Bend.UP, text: VexFlowConverter.bendText(bentSemitones), preBend: bend.preBend});
                     } else {
                         bentSemitones -= Math.abs(bend.bendalter);
                         // a release back to the unbent note isn't labeled
