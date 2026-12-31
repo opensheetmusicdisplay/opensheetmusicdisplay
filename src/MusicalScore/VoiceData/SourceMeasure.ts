@@ -91,6 +91,10 @@ export class SourceMeasure {
     // public multipleRestMeasuresPerStaff: Dictionary<number, number>; // key: staffId. value: how many rest measures
     /** MusicXML measure-repeat declarations indexed by global staff. */
     public MeasureRepeatInstructions: Map<number, MeasureRepeatInstruction[]> = new Map<number, MeasureRepeatInstruction[]>();
+    /** Open-string names active at the start of this measure, indexed by global staff and then bottom-to-top MusicXML line.
+     * Retains enharmonic spelling for TabTuningLettersRendered; missing names make the display fall back to the TAB clef.
+     */
+    public TabTuningNames: string[][] = [];
     private absoluteTimestamp: Fraction;
     private completeNumberOfStaves: number;
     private duration: Fraction;

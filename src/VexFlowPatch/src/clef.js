@@ -159,6 +159,15 @@ export class Clef extends StaveModifier {
 
   getCategory() { return Clef.CATEGORY; }
 
+  // VexFlowPatch: optional open-string names, with width measured by OSMD before system layout.
+  setTuningLetters(letters, font, width, backgroundColor) {
+    this.tuningLetters = letters;
+    this.tuningFont = font;
+    this.tuningBackgroundColor = backgroundColor;
+    this.setWidth(Math.max(this.width, width + 4));
+    return this;
+  }
+
   setType(type, size, annotation) {
     this.type = type;
     this.clef = Clef.types[type];
@@ -245,6 +254,36 @@ export class Clef extends StaveModifier {
     if (!this.x) throw new Vex.RERR('ClefError', "Can't draw clef without x.");
     if (!this.stave) throw new Vex.RERR('ClefError', "Can't draw clef without stave.");
     this.setRendered();
+
+    if (this.type === 'tab' && this.tuningLetters) {
+      const ctx = this.stave.context;
+      ctx.save();
+      ctx.setRawFont(this.tuningFont);
+      ctx.openGroup('clef');
+      const group = ctx.openGroup('tab-tuning');
+      if (group) group.setAttribute('aria-label', `Open strings, high to low: ${this.tuningLetters.join(' ')}`);
+      for (let line = 0; line < this.tuningLetters.length; line++) {
+        const text = this.tuningLetters[line];
+        const width = ctx.measureText(text).width;
+        const x = this.x + (this.getWidth() - width) / 2;
+        const y = this.stave.getYForLine(line);
+        // As for fret numbers, interrupt the string line so it does not strike through the text.
+        if (this.tuningBackgroundColor) {
+          ctx.save();
+          ctx.setFillStyle(this.tuningBackgroundColor);
+          ctx.setLineWidth(0);
+          ctx.fillRect(x - 2, y - 3, width + 4, 6);
+          ctx.restore();
+        } else {
+          ctx.clearRect(x - 2, y - 3, width + 4, 6);
+        }
+        ctx.fillText(text, x, y + 3.5);
+      }
+      ctx.closeGroup();
+      ctx.closeGroup();
+      ctx.restore();
+      return;
+    }
 
     this.glyph.setStave(this.stave);
     this.glyph.setContext(this.stave.context);

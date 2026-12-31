@@ -88,6 +88,7 @@ export class InstrumentReader {
   private currentStaff: Staff;
   private currentStaffEntry: SourceStaffEntry;
   private activeClefs: ClefInstruction[];
+  private activeTabTuningNames: string[][] = [];
   private activeKeys: KeyInstruction[];
   private pendingEndKeys: KeyInstruction[] = [];
   private measureEndFraction: Fraction;
@@ -135,6 +136,9 @@ export class InstrumentReader {
     }
     this.currentMeasure = currentMeasure;
     this.inSourceMeasureInstrumentIndex = this.musicSheet.getGlobalStaffIndexOfFirstStaff(this.instrument);
+    for (let staffIndex: number = 0; staffIndex < this.activeTabTuningNames.length; staffIndex++) {
+      currentMeasure.TabTuningNames[this.inSourceMeasureInstrumentIndex + staffIndex] = this.activeTabTuningNames[staffIndex];
+    }
     for (let staffIndex: number = 0; staffIndex < this.pendingEndKeys.length; staffIndex++) {
       const key: KeyInstruction = this.pendingEndKeys[staffIndex];
       if (key) {
@@ -265,6 +269,7 @@ export class InstrumentReader {
                   staff.xmlStafflineCount = isNaN(staff.StafflineCount) ? undefined : staff.StafflineCount;
                 }
               }
+              this.readTabTuningNames(staffDetailsNode, staff, currentFraction);
             }
             // check multi measure rest
             const measureStyle: IXmlElement = xmlNode.element("measure-style");
@@ -664,6 +669,39 @@ export class InstrumentReader {
     this.previousMeasure = this.currentMeasure;
     this.currentXmlMeasureIndex += 1;
     return true;
+  }
+
+  /** Keep each measure's tuning spelling independent of later retunings. Partial declarations update individual strings. */
+  private readTabTuningNames(details: IXmlElement, staff: Staff, timestamp: Fraction): void {
+    const tunings: IXmlElement[] = details.elements("staff-tuning");
+    if (!staff || tunings.length === 0) {
+      return;
+    }
+    const names: string[] = this.activeTabTuningNames[staff.Id - 1]?.slice() ?? [];
+    for (const tuning of tunings) {
+      const line: number = Number(tuning.attribute("line")?.value);
+      if (!Number.isInteger(line) || line < 1 || line > this.musicSheet.Rules.MaxStaffLines ||
+          staff.xmlStafflineCount > 0 && line > staff.xmlStafflineCount) {
+        names.length = 0; // do not infer a tuning from a declaration with an invalid string number
+        break;
+      }
+      const step: string = tuning.element("tuning-step")?.value ?? "";
+      const alterText: string = tuning.element("tuning-alter")?.value ?? "0";
+      const alter: number = Number(alterText);
+      const octaveText: string = tuning.element("tuning-octave")?.value;
+      const octave: number = Number(octaveText);
+      const valid: boolean = /^[A-G]$/.test(step) && alterText.trim() !== "" && Number.isInteger(alter) && Math.abs(alter) <= 2 &&
+        octaveText !== undefined && octaveText.trim() !== "" && Number.isInteger(octave) && octave >= 0 && octave <= 9;
+      names[line - 1] = valid ? step + (alter < 0 ? "♭".repeat(-alter) : "♯".repeat(alter)) : undefined;
+    }
+    if (staff.xmlStafflineCount > 0) {
+      names.length = staff.xmlStafflineCount;
+    }
+    this.activeTabTuningNames[staff.Id - 1] = names;
+    // Mid-measure changes apply to subsequent system-start clefs, not to this measure's beginning.
+    if (timestamp.RealValue === 0) {
+      this.currentMeasure.TabTuningNames[this.inSourceMeasureInstrumentIndex + staff.Id - 1] = names;
+    }
   }
 
   /**

@@ -269,6 +269,11 @@ export class EngravingRules {
      * Applies to main and grace frets and their width measurements, leaving glyph-based X notes and other labels unchanged.
      * Set before loading a score, or call updateGraphic() after changing it. */
     public TabFretFontWeight: string;
+    /** Replace printed TAB clefs with the declared open-string names, high to low. Default false.
+     * Incomplete or unsupported tuning declarations keep the TAB clef. Uses non-capo MusicXML tuning and its spelling.
+     * Set before load(), or call updateGraphic() and render() after changing it.
+     */
+    public TabTuningLettersRendered: boolean;
 
     /** Whether the first measure is allowed to have a left repeat barline, if explicitly given in the MusicXML. */
     public RepetitionAllowFirstMeasureBeginningRepeatBarline: boolean;
@@ -1026,6 +1031,7 @@ export class EngravingRules {
         this.TabUseXNoteheadAlternativeGlyph = true;
         this.TabXNoteheadScale = 0.9;
         this.TabFretFontWeight = "normal";
+        this.TabTuningLettersRendered = false;
 
         // Slur and Tie variables
         this.SlurPlacementFromXML = true;
