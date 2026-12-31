@@ -57,19 +57,34 @@ export class Bend extends Modifier {
     if (!bends || bends.length === 0) return false;
 
     let last_width = 0;
+    let last_label_right = -Infinity;
     // Bends are always on top.
-    const text_line = state.top_text_line;
+    // VexFlowPatch: leave room above a top-string fret for a vertical pre-bend attack.
+    const has_pre_bend = bends.some(bend => bend.phrase[0].preBend);
+    const text_line = state.top_text_line + (has_pre_bend ? 1 : 0);
 
     // Format Bends
     for (let i = 0; i < bends.length; ++i) {
       const bend = bends[i];
-      bend.setXShift(last_width);
+      const first = bend.phrase[0];
+      const shift = first.preBend ? Math.max(last_width, last_label_right + first.width / 2 + 3) : last_width;
+      bend.setXShift(shift);
+      if (first.preBend) {
+        // VexFlowPatch: the initial label is centered above the fret, so reserve its left overhang too.
+        state.left_shift = Math.max(state.left_shift, first.width / 2 - shift);
+      }
+      if (has_pre_bend) {
+        // A normal phrase starts right of the fret; a pre-bend omits the first curve's horizontal run.
+        // Reserve through the entire phrase so a later chord pre-bend cannot overlap its last label.
+        const label_offset = first.preBend ? -first.draw_width : bend.note.width - bend.note.glyph.getWidth() / 2 + 5;
+        last_label_right = bend.getWidth() + label_offset;
+      }
       last_width = bend.getWidth();
       bend.setTextLine(text_line);
     }
 
     state.right_shift += last_width;
-    state.top_text_line += 1;
+    state.top_text_line += has_pre_bend ? 2 : 1;
     return true;
   }
 
@@ -248,7 +263,25 @@ export class Bend extends Modifier {
           renderArrowHead(start.x, bend_height);
         }
 
-        renderBend(start.x, start.y, last_drawn_width, bend_height);
+        if (i === 0 && bend.preBend) {
+          // VexFlowPatch: a fresh pre-bend is already bent at the attack. Keep chord modifiers staggered,
+          // but start a single note's vertical arrow above its fret rather than drawing through the number.
+          start.x = this.note.getModifierStartXY(Modifier.Position.ABOVE, this.index).x + x_shift;
+          last_drawn_width = 0;
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineWidth(this.render_options.line_width);
+          ctx.setStrokeStyle(this.render_options.line_style);
+          // TAB fret fonts are in points (10pt main, 7.5pt grace); their baseline is 5 * scale below the string.
+          const fret_font_height = parseFloat(this.note.render_options.font) * 4 / 3;
+          ctx.moveTo(start.x, start.y + 5 * this.note.render_options.scale - fret_font_height - 2);
+          ctx.lineTo(start.x, bend_height);
+          ctx.stroke();
+          ctx.restore();
+          if (phrase[i + 1]?.type === Bend.DOWN) renderArrowHead(start.x, bend_height);
+        } else {
+          renderBend(start.x, start.y, last_drawn_width, bend_height);
+        }
       }
 
       if (bend.type === Bend.DOWN) {

@@ -33,6 +33,11 @@ add flat_beams, flat_beam_offset, flat_beam_offset_per_beam render_option (fixed
 able to add svg node id+class to beam (not yet in vexflow 4)
 fix beam not covering last note's stem: fix end X position to use Stem.WIDTH instead of hardcoded 1 (#1593)
 
+bend.js (custom addition):
+draw an initial preBend phrase vertically above its fret, keeping a following release and the chord's modifier spacing
+reserve the left overhang of a pre-bend's label in the modifier context
+keep mixed chord labels apart and reserve a text line above top-string pre-bends
+
 clef.js (merged vexflow 4):
 open group to get SVG group+class for clef
 

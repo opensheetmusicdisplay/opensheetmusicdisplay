@@ -9,6 +9,8 @@ import { SourceMeasure } from "./SourceMeasure";
 export interface TabBendSegment {
     bendalter: number;
     direction: string;
+    /** The string is bent before the attack, rather than rising from the fretted pitch. */
+    preBend?: boolean;
 }
 
 export class TabNote extends Note {
