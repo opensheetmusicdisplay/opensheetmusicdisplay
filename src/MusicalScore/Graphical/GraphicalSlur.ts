@@ -751,9 +751,15 @@ export class GraphicalSlur extends GraphicalCurve {
                 continue;
             }
             const edge: PointF2D = this.crossStaffEdge(note, origin);
-            const x: number = edge.x - start.x;
-            if (x > 0 && x < dx) {
-                obstacles.push(new PointF2D(x, side * (edge.y - start.y - dy * x / dx)));
+            // A steep curve can clear the center of a head but cut through either side. A stem only needs its tip.
+            const headX: number = note.PositionAndShape.AbsolutePosition.x - origin.x;
+            const onStem: boolean = Math.abs(edge.x - headX) > 0.01;
+            const halfWidth: number = 0.6; // half a notehead in staff spaces
+            for (const edgeX of onStem ? [edge.x] : [headX - halfWidth, headX + halfWidth]) {
+                const x: number = edgeX - start.x;
+                if (x > 0 && x < dx) {
+                    obstacles.push(new PointF2D(x, side * (edge.y - start.y - dy * x / dx)));
+                }
             }
         }
         const raised: {startY: number, endY: number} =

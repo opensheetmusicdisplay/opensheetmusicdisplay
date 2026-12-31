@@ -162,7 +162,10 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
                 continue;
             }
             if (graphicalSlur.slur.isCrossed()) {
-                if (this.rules.RenderSlursAcrossStaves) {
+                if (this.rules.RenderSlursAcrossStaves) { // supplementary to RenderSlurs
+                    // A cross-staff slur spans two stafflines. Both have their final positions at draw time, after
+                    // calculateSlurs(). Its curve also needs the final stems, so draw it after the beams in
+                    // drawCrossStaffBeams(). The slur belongs to its start note's staffline, which absolutePos refers to.
                     this.crossStaffSlurs.push({slur: graphicalSlur, origin: absolutePos, group: stafflineNode});
                 }
                 continue;
@@ -320,7 +323,7 @@ export class VexFlowMusicSheetDrawer extends MusicSheetDrawer {
         // Both staves and the tips of their stems are now at their final positions. Keep each slur
         // in the SVG group of its start staffline, including in lazy horizontal rendering.
         for (const {slur, origin, group} of this.crossStaffSlurs.splice(0)) {
-            if (slur.calculateCurveCrossStaff(this.rules)) {
+            if (slur.calculateCurveCrossStaff(this.rules)) { // false e.g. for notes in different systems
                 this.drawSlur(slur, origin);
                 if (group && slur.SVGElement) {
                     group.appendChild(slur.SVGElement);

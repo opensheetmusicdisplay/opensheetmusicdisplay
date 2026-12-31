@@ -10,9 +10,10 @@ import { PlacementEnum } from "../../../src/MusicalScore/VoiceData/Expressions/A
 describe("Cross-staff slur placement (#2031)", () => {
     // The stems of both staves reach the same beam, in the space between the staves.
     function score(placement: string, rising: boolean): string {
-        const pitches: string[] = ["G3", "A3", "B3", "C5", "D5", "E5"];
+        // The jump to C6 forces the curve to clear the notes in between its endpoints.
+        const pitches: string[] = ["G3", "A3", "B3", "C5", "C6", "D5"];
         const notes: string[] = (rising ? pitches : pitches.reverse()).map(([step, octave], i) => {
-            const upper: boolean = octave === "5";
+            const upper: boolean = Number(octave) >= 5;
             const beam: string = i === 0 ? "begin" : i === 5 ? "end" : "continue";
             const slur: string = i === 0 ? `<slur type="start" ${placement}/>` : i === 5 ? '<slur type="stop"/>' : "";
             return `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration>
@@ -30,6 +31,7 @@ describe("Cross-staff slur placement (#2031)", () => {
     let osmd: OpenSheetMusicDisplay;
     beforeEach(() => {
         container = TestUtils.getDivElement(document);
+        container.style.width = "400px"; // keep the notes close enough to test both sides of the run
         osmd = TestUtils.createOpenSheetMusicDisplay(container);
     });
 
@@ -53,13 +55,17 @@ describe("Cross-staff slur placement (#2031)", () => {
                     expect(obstacles.length, render).to.equal(13);
                     for (const element of obstacles) {
                         const box: DOMRect = element.getBBox();
-                        const x: number = (box.x + box.width / 2) / unitInPixels - origin.x;
-                        const point: PointF2D = curve.reduce((a, b) => Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b);
-                        const y: number = (point.y + origin.y) * unitInPixels;
-                        if (side === "above") {
-                            expect(y, render).to.be.below(box.y);
-                        } else {
-                            expect(y, render).to.be.above(box.y + box.height);
+                        const center: number = box.x + box.width / 2;
+                        const xs: number[] = element.matches(".vf-notehead") ? [box.x, center, box.x + box.width] : [center];
+                        for (const pixelX of xs) {
+                            const x: number = pixelX / unitInPixels - origin.x;
+                            const point: PointF2D = curve.reduce((a, b) => Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b);
+                            const y: number = (point.y + origin.y) * unitInPixels;
+                            if (side === "above") {
+                                expect(y, render).to.be.below(box.y);
+                            } else {
+                                expect(y, render).to.be.above(box.y + box.height);
+                            }
                         }
                     }
                 }
