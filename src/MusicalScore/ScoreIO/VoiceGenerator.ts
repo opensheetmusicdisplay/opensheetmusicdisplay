@@ -578,11 +578,14 @@ export class VoiceGenerator {
             const releaseNode: IXmlElement = bend.element("release");
             // a negative bend-alter is a release (MuseScore writes no <release/>), or a pre-bend, marked by <pre-bend/>
             const isPreBend: boolean = bend.element("pre-bend") !== undefined;
-            if (releaseNode !== undefined || (parseFloat(bendalterNote.value) < 0 && !isPreBend)) {
-              bends.push({bendalter: parseFloat(bendalterNote.value), direction: "down"});
-            } else {
-              bends.push({bendalter: parseFloat(bendalterNote.value), direction: "up"});
+            const segment: TabBendSegment = {
+              bendalter: parseFloat(bendalterNote.value),
+              direction: releaseNode !== undefined || (parseFloat(bendalterNote.value) < 0 && !isPreBend) ? "down" : "up"
+            };
+            if (isPreBend) {
+              segment.preBend = true;
             }
+            bends.push(segment);
           });
       }
     }
