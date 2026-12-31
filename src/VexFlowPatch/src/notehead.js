@@ -39,12 +39,13 @@ function drawSlashNoteHead(ctx, duration, x, y, stem_direction, staveSpace, scal
   if (!fill) x -= (Flow.STEM_WIDTH / 2) * stem_direction;
 
   ctx.beginPath();
-  // Keep the stem attachment at the center line, with less ink for filled slashes.
-  const halfHeight = staveSpace * scale * (fill ? 0.75 : 1);
+  // Filled and open slashes span two staff spaces. Keep the filled stroke thin.
+  const halfHeight = staveSpace * scale;
+  const thickness = halfHeight * 0.6;
   ctx.moveTo(x, y + halfHeight);
-  ctx.lineTo(x, fill ? y : y + 1);
+  ctx.lineTo(x, fill ? y + halfHeight - thickness : y + 1);
   ctx.lineTo(x + width, y - halfHeight);
-  ctx.lineTo(x + width, y);
+  ctx.lineTo(x + width, fill ? y - halfHeight + thickness : y);
   ctx.lineTo(x, y + halfHeight);
   ctx.closePath();
 
@@ -243,8 +244,8 @@ export class NoteHead extends Note {
     // Begin and end positions for head.
     const stem_direction = this.stem_direction;
     // VexFlowPatch: shrink towards the stem. Displaced heads sit on the opposite side.
-    // Unlike a glyph, a slash has a fixed width, even on a GraceNote.
-    if (scale !== 1 && (stem_direction === Stem.UP) !== !!this.displaced) {
+    // A slash has a fixed width even in a chord, where this.width can be a normal head's width.
+    if ((stem_direction === Stem.UP) !== !!this.displaced) {
       const width = this.note_type === 's' ? Flow.SLASH_NOTEHEAD_WIDTH * scale : this.width * this.headScale;
       head_x += this.width - width;
     }
@@ -268,8 +269,9 @@ export class NoteHead extends Note {
         ctx.save();
         ctx.beginPath();
         ctx.setLineWidth(Flow.STEM_WIDTH * scale);
-        ctx.moveTo(head_x, y + width * 0.6);
-        ctx.lineTo(head_x + width, y - width * 0.6);
+        // Keep both ends visible beyond a filled head and its stem.
+        ctx.moveTo(head_x - width * 0.3, y + width * 0.7);
+        ctx.lineTo(head_x + width * 1.3, y - width * 0.7);
         ctx.stroke();
         ctx.restore();
       }

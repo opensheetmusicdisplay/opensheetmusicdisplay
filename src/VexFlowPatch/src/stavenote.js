@@ -874,6 +874,11 @@ export class StaveNote extends StemmableNote {
       const scale = this.render_options.glyph_font_scale / Flow.DEFAULT_NOTATION_FONT_SCALE;
       this.stem.headInset = head === 'vb' || head === 'v81' ? 1.5 * scale : 0;
       this.stem.hollowHeadScale = head === 'v81' ? scale : 0;
+      // VexFlowPatch: a filled slash's short side ends 0.4 spaces from its center (see drawSlashNoteHead).
+      const stemHead = this.note_heads[this.getStemDirection() === Stem.UP ? 0 : this.note_heads.length - 1];
+      if (stemHead.note_type === 's' && Flow.durationToNumber(this.duration) > 2) {
+        this.stem.headInset = 0.4 * stave.getSpacingBetweenLines() * scale * stemHead.headScale;
+      }
     }
 
     return this;

@@ -42,18 +42,37 @@ describe("Drum noteheads", (): void => {
         }
     });
 
-    it("keeps a filled slash within one and a half staff spaces", async (): Promise<void> => {
-        await render(drum("E", false, false, "slash"));
-        const head: SVGGraphicsElement = div.querySelector(".vf-notehead");
-        const stem: SVGGraphicsElement = div.querySelector(".vf-stem");
-        expect(head.getBBox().height).to.be.closeTo(15, 0.1);
-        expect(head.getBBox().x + head.getBBox().width).to.be.closeTo(stem.getBBox().x + 0.75, 0.1);
+    it("joins both stems to the short sides of a two-space filled slash", async (): Promise<void> => {
+        const slash: string = drum("E", false, false, "slash");
+        await render(slash + slash.replace("<stem>up", "<stem>down"));
+        const heads: NodeListOf<SVGGraphicsElement> = div.querySelectorAll(".vf-notehead");
+        const stems: NodeListOf<SVGPathElement> = div.querySelectorAll(".vf-stem");
+        for (const i of [0, 1]) {
+            const head: SVGRect = heads[i].getBBox();
+            const base: DOMPoint = stems[i].getPointAtLength(0);
+            expect(head.height).to.be.closeTo(20, 0.1);
+            expect(base.x).to.be.closeTo(i === 0 ? head.x + head.width - 0.75 : head.x + 0.75, 0.1);
+            expect(base.y).to.be.closeTo(i === 0 ? head.y + 6 : head.y + head.height - 6, 0.1);
+        }
     });
 
-    it("colors both the glyph and the stroke of a slashed head", async (): Promise<void> => {
+    it("aligns a full-size slash in a chord with the up stem", async (): Promise<void> => {
+        await render(drum("E", false, false) + drum("B", false, true, "slash"));
+        const heads: NodeListOf<SVGGraphicsElement> = div.querySelectorAll(".vf-notehead");
+        const slash: SVGRect = heads[1].getBBox();
+        const stem: SVGGraphicsElement = div.querySelector(".vf-stem");
+        expect(slash.width).to.be.closeTo(15, 0.1);
+        expect(slash.x + slash.width).to.be.closeTo(stem.getBBox().x + 0.75, 0.1);
+    });
+
+    it("extends the stroke past both edges of a slashed head and colors it with the glyph", async (): Promise<void> => {
         await render(drum("E", false, false, "slashed"));
         const paths: NodeListOf<SVGPathElement> = div.querySelectorAll(".vf-notehead path");
         expect(paths.length).to.equal(2);
+        const head: SVGRect = paths[0].getBBox();
+        const stroke: SVGRect = paths[1].getBBox();
+        expect(stroke.x).to.be.lessThan(head.x - head.width * 0.25);
+        expect(stroke.x + stroke.width).to.be.greaterThan(head.x + head.width * 1.25);
         osmd.GraphicSheet.MeasureList[0][0].staffEntries[0].graphicalVoiceEntries[0].notes[0].setColor("#ff0000", {});
         expect(paths[0].getAttribute("fill")).to.equal("#ff0000");
         expect(paths[1].getAttribute("fill")).to.equal("none");

@@ -73,8 +73,8 @@ Fix end_x ("right") position not adding padding / subtracting length for wide en
 notehead.js (custom addition):
 add stem_up_y_shift and stem_down_y_shift to shift notehead (independent of stem length)
 scale cue heads towards the stem, including custom glyph offsets and hand-drawn slashes
-draw a diagonal stroke over a slashed head. A slash head instead uses a parallelogram: filled slashes are
-  one and a half staff spaces high (all staves, not just percussion), open slashes two, before cue scaling
+extend the diagonal stroke beyond both sides of a slashed head. Filled and open slash heads span two staff spaces
+  before cue scaling. The short sides of a filled slash are 0.6 spaces high and meet the stem 0.4 spaces from the center.
 
 ornament.js (custom addition):
 respect Modifier.Position.BELOW in draw() (placement="below" in MusicXML)
