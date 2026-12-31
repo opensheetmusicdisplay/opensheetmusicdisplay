@@ -12,6 +12,7 @@ import {AccidentalEnum} from "../../../Common/DataObjects/Pitch";
 import {NoteEnum} from "../../../Common/DataObjects/Pitch";
 import {VexFlowGraphicalNote} from "./VexFlowGraphicalNote";
 import { TabRhythmDot } from "./TabRhythmDot";
+import { TabDoit } from "./TabDoit";
 import {GraphicalNote} from "../GraphicalNote";
 import {SystemLinesEnum} from "../SystemLinesEnum";
 import {FontStyles} from "../../../Common/Enums/FontStyles";
@@ -1465,6 +1466,9 @@ export class VexFlowConverter {
 
         for (let i: number = 0, len: number = notes.length; i < len; i += 1) {
             (notes[i] as VexFlowGraphicalNote).setIndex(vfnote, i);
+            if ((notes[i].sourceNote as TabNote).StraightDoit && notes[i].sourceNote.isVisible()) {
+                vfnote.addModifier(new TabDoit(), i);
+            }
         }
 
         // VexFlow's Bend.format() moves each bend further right than the preceding bend of the same note.
