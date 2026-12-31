@@ -244,6 +244,11 @@ export class EngravingRules {
      * Existing XML beams are controlled separately by TabBeamsRendered.
      */
     public TabRhythmRendered: boolean;
+    /** Opt in to rhythmic and whole-measure TAB rests for instruments whose staves are all TAB. Default false.
+     * Rests overlapping a visible fret in another voice stay hidden. Independent of TabRhythmRendered.
+     * Set before load(), or call updateGraphic() and render() after changing it.
+     */
+    public TabRestsRendered: boolean;
     public TabBeamsRendered: boolean;
     /** The highest fret of the fretboard, for the tablature of a transposed sheet: a note whose transposed fret would be above it
      *  (or below 0) is moved to another string, see TabFretTransposer. Default 24. */
@@ -1015,6 +1020,7 @@ export class EngravingRules {
         this.TabTupletYOffsetEffects = 1.5;
         this.TabTupletsBracketed = true;
         this.TabRhythmRendered = false;
+        this.TabRestsRendered = false;
         this.TabBeamsRendered = true;
         this.TabTransposeMaxFret = 24;
         this.TabKeySignatureRendered = false; // standard not to render for tab scores
