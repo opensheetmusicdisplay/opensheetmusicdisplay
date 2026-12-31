@@ -166,6 +166,12 @@ export class Bend extends Modifier {
     return this;
   }
 
+  // VexFlowPatch: OSMD supplies tied-gesture geometry lazily, after the current stave is positioned.
+  setContinuationTarget(target) {
+    this.continuationTarget = target;
+    return this;
+  }
+
   draw() {
     this.checkContext();
     if (!(this.note && (this.index != null))) {
@@ -183,8 +189,13 @@ export class Bend extends Modifier {
     const x_shift = this.x_shift;
 
     const ctx = this.context;
-    const bend_height = this.note.getStave().getYForTopText(this.text_line) + 3;
-    const annotation_y = this.note.getStave().getYForTopText(this.text_line) - 1;
+    let continuation = this.continuationTarget && this.continuationTarget();
+    const continuation_x = this.note.getModifierStartXY(Modifier.Position.ABOVE, this.index).x;
+    if (continuation && (![continuation.endX, continuation.textLine].every(Number.isFinite) ||
+        continuation.endX <= Math.max(start.x, continuation_x))) continuation = undefined;
+    const text_line = continuation ? continuation.textLine : this.text_line;
+    const bend_height = this.note.getStave().getYForTopText(text_line) + 3;
+    const annotation_y = this.note.getStave().getYForTopText(text_line) - 1;
     const that = this;
 
     // VexflowPatch: use laid-out note positions, recomputed for every draw (including skyline and resize passes).
@@ -244,6 +255,49 @@ export class Bend extends Modifier {
       ctx.restore();
     }
 
+    function renderPreBend(x) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineWidth(that.render_options.line_width);
+      ctx.setStrokeStyle(that.render_options.line_style);
+      // TAB fret fonts are in points; their baseline is 5 * scale below the string.
+      const fret_font_height = parseFloat(that.note.render_options.font) * 4 / 3;
+      ctx.moveTo(x, start.y + 5 * that.note.render_options.scale - fret_font_height - 2);
+      ctx.lineTo(x, bend_height);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // VexFlowPatch: reuse the native paths, arrowheads, font and owning note's SVG styling for tied gestures.
+    if (continuation) {
+      const x = continuation.type === 'rise' ? start.x : continuation_x;
+      const end = continuation.endX;
+      if (continuation.type === 'rise') {
+        renderBend(x, start.y, end - x, bend_height);
+        renderArrowHead(end, bend_height);
+        renderText(end, phrase[0].text);
+      } else if (continuation.type === 'release') {
+        renderRelease(x, start.y, end - x, bend_height);
+        renderArrowHead(end, start.y, -1);
+      } else {
+        if (continuation.type === 'prebend') {
+          renderPreBend(x);
+          renderArrowHead(x, bend_height);
+          renderText(x, phrase[0].text);
+        }
+        ctx.save();
+        ctx.setLineWidth(this.render_options.line_width);
+        ctx.setStrokeStyle(this.render_options.line_style);
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x + (continuation.type === 'prebend' ? 4 : 0), bend_height);
+        ctx.lineTo(end, bend_height);
+        ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
+
     let last_bend = null;
     let last_drawn_width = 0;
     for (let i = 0; i < phrase.length; ++i) {
@@ -268,16 +322,7 @@ export class Bend extends Modifier {
           // but start a single note's vertical arrow above its fret rather than drawing through the number.
           start.x = this.note.getModifierStartXY(Modifier.Position.ABOVE, this.index).x + x_shift;
           last_drawn_width = 0;
-          ctx.save();
-          ctx.beginPath();
-          ctx.setLineWidth(this.render_options.line_width);
-          ctx.setStrokeStyle(this.render_options.line_style);
-          // TAB fret fonts are in points (10pt main, 7.5pt grace); their baseline is 5 * scale below the string.
-          const fret_font_height = parseFloat(this.note.render_options.font) * 4 / 3;
-          ctx.moveTo(start.x, start.y + 5 * this.note.render_options.scale - fret_font_height - 2);
-          ctx.lineTo(start.x, bend_height);
-          ctx.stroke();
-          ctx.restore();
+          renderPreBend(start.x);
           if (phrase[i + 1]?.type === Bend.DOWN) renderArrowHead(start.x, bend_height);
         } else {
           renderBend(start.x, start.y, last_drawn_width, bend_height);

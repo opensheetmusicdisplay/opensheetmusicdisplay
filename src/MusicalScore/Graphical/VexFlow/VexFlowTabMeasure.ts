@@ -14,6 +14,7 @@ import { Arpeggio } from "../../VoiceData/Arpeggio";
 import { Voice } from "../../VoiceData/Voice";
 import { log } from "../../../Common/Logging";
 import { ClefEnum, ClefInstruction } from "../../VoiceData/Instructions/ClefInstruction";
+import { TabBendContinuation } from "./TabBendContinuation";
 
 /** Endpoints supported by our patched VexFlow Bend (omitted from the VexFlow 1.x typings). */
 interface SpanBend extends VF.Bend {
@@ -273,6 +274,7 @@ export class VexFlowTabMeasure extends VexFlowMeasure {
 
      public draw(ctx: Vex.IRenderContext): void {
         this.configureBendSpans();
+        new TabBendContinuation(this).configure();
         this.updateTabNoteBackgroundColors();
         super.draw(ctx);
 
