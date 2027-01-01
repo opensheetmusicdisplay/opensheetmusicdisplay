@@ -249,6 +249,13 @@ export class Note {
     public set PrintObject(value: boolean) {
         this.printObject = value;
     }
+    /** Whether the note stands in a part of the measure notated in slashes (see [[SlashRegion]]). PrintObject is false then. */
+    public IsInSlashes: boolean = false;
+    /** Whether slashes are drawn instead of the note. Then what belongs to the note isn't drawn either, e.g. its slurs and
+     *  fingerings, and it doesn't alter the notes after it. (Not with EngravingRules.RenderHiddenNotes, which draws both.) */
+    public get ReplacedBySlash(): boolean {
+        return this.IsInSlashes && !this.isVisible();
+    }
     /** Whether the note is drawn: it's not hidden (PrintObject), or EngravingRules.RenderHiddenNotes draws hidden notes too,
      *  and its voice isn't hidden in its shown instrument (Voice.isHiddenInShownInstrument(), not drawn with RenderHiddenNotes
      *  either). The notes of a hidden instrument stay visible: the instrument isn't drawn as a whole.
@@ -274,12 +281,12 @@ export class Note {
     /** The visible note in another voice whose notehead this note shares (see
      * {@link sharesNoteheadWithVisibleUnisonNote}), or undefined if this note's own notehead is visible or
      * there is no such note. A note of a hidden voice (Voice.isHiddenInShownInstrument()) shares none: it isn't drawn
-     * at all, not even its stem, beam or tie at another voice's notehead. */
+     * at all, not even its stem, beam or tie at another voice's notehead. Nor does a note that slashes replace. */
     public visibleUnisonNoteSharingNotehead(): Note {
         if (this.isVisible() && this.notehead?.Shape !== NoteHeadShape.NONE) {
             return undefined; // this note's own notehead is visible, nothing to share
         }
-        if (this.voiceEntry?.ParentVoice?.isHiddenInShownInstrument()) {
+        if (this.voiceEntry?.ParentVoice?.isHiddenInShownInstrument() || this.ReplacedBySlash) {
             return undefined;
         }
         // Grace notes are ornaments before a main note, not a note sounding simultaneously - they share their

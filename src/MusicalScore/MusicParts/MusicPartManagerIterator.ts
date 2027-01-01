@@ -766,7 +766,7 @@ export class MusicPartManagerIterator {
         if (entry.ParentVoice.Visible) {
             let anyNoteVisible: boolean = false;
             for (const note of entry.Notes) {
-                if (note.isVisible() && note.Notehead?.Shape !== NoteHeadShape.NONE) {
+                if (note.isVisible() && note.Notehead?.Shape !== NoteHeadShape.NONE || note.ReplacedBySlash) { // a slash is visible in its place
                     anyNoteVisible = true;
                     break;
                 }

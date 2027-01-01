@@ -1,5 +1,6 @@
 import {Fraction} from "../../Common/DataObjects/Fraction";
 import {MeasureRepeatInstruction} from "./Instructions/MeasureRepeatInstruction";
+import {SlashRegion} from "./SlashRegion";
 import {VerticalSourceStaffEntryContainer} from "./VerticalSourceStaffEntryContainer";
 import {SourceStaffEntry} from "./SourceStaffEntry";
 import {RepetitionInstruction, RepetitionInstructionEnum, AlignmentType} from "./Instructions/RepetitionInstruction";
@@ -91,6 +92,8 @@ export class SourceMeasure {
     // public multipleRestMeasuresPerStaff: Dictionary<number, number>; // key: staffId. value: how many rest measures
     /** MusicXML measure-repeat declarations indexed by global staff. */
     public MeasureRepeatInstructions: Map<number, MeasureRepeatInstruction[]> = new Map<number, MeasureRepeatInstruction[]>();
+    /** The parts of the measure notated in slashes, indexed by global staff. Their notes are not printed. */
+    public SlashRegions: Map<number, SlashRegion[]> = new Map<number, SlashRegion[]>();
     private absoluteTimestamp: Fraction;
     private completeNumberOfStaves: number;
     private duration: Fraction;
@@ -650,11 +653,22 @@ export class SourceMeasure {
             instruction.parentRepetition !== undefined && instruction.parentRepetition.FromWords;
     }
 
+    /** Whether slashes are drawn at the time (relative to the start of the measure) on the staff (by global index). */
+    public isInSlashes(staffIndex: number, time: Fraction): boolean {
+        return this.SlashRegions.get(staffIndex)?.some((region: SlashRegion): boolean => region.contains(time)) ?? false;
+    }
+
     public canBeReducedToMultiRest(): boolean {
         // a multiple rest measure would hide the repetition instructions, except the start markers that aren't drawn anyway
         if (this.firstRepetitionInstructions.some(instruction => !SourceMeasure.isUndrawnStartMarker(instruction)) ||
             this.lastRepetitionInstructions.length > 0) {
             return false;
+        }
+        // or slashes, which can stand over rests or nothing
+        for (const regions of this.SlashRegions.values()) {
+            if (regions.some((region: SlashRegion): boolean => region.staff.isVisible())) {
+                return false;
+            }
         }
         let allRestsOrInvisible: boolean = true;
         let visibleLyrics: boolean = false;

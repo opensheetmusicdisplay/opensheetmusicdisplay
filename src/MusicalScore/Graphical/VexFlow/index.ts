@@ -22,6 +22,7 @@ export * from "./VexFlowMusicSheetDrawer";
 export * from "./VexFlowMusicSystem";
 export * from "./VexFlowOctaveShift";
 export * from "./VexFlowPedal";
+export * from "./VexFlowSlashes";
 export * from "./VexFlowSlur";
 export * from "./VexFlowStaffEntry";
 export * from "./VexFlowStaffLine";

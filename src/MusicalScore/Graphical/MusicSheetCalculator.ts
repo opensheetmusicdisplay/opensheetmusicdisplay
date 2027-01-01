@@ -1654,7 +1654,9 @@ export abstract class MusicSheetCalculator {
             }
             for (const graphicalChordContainer of staffEntry.graphicalChordContainers) {
                 // check for chord not over a note
-                if (staffEntry.graphicalVoiceEntries.length === 0 && staffEntry.relInMeasureTimestamp.RealValue > 0) {
+                // (over slashes, the staff entry has its position without a note, see VexFlowSlashes.placeStaffEntries())
+                if (staffEntry.graphicalVoiceEntries.length === 0 && staffEntry.relInMeasureTimestamp.RealValue > 0 &&
+                    !measure.parentSourceMeasure.isInSlashes(measure.ParentStaff.idInMusicSheet, staffEntry.relInMeasureTimestamp)) {
                     // re-position (second chord symbol on whole measure rest)
                     let firstNoteStartX: number = 0;
                     if (measure.staffEntries[0].relInMeasureTimestamp.RealValue === 0) {
@@ -4107,7 +4109,7 @@ export abstract class MusicSheetCalculator {
         // if there are no staffEntries in this measure, create a rest for the whole measure:
         // check OSMDOptions.fillEmptyMeasuresWithWholeRest
         if (this.rules.FillEmptyMeasuresWithWholeRest >= 1) { // fill measures with no notes given with whole rests, visible (1) or invisible (2)
-            if (measure.staffEntries.length === 0) {
+            if (measure.staffEntries.length === 0 && !measure.parentSourceMeasure.SlashRegions.has(measure.ParentStaff.idInMusicSheet)) {
                 const sourceStaffEntry: SourceStaffEntry = new SourceStaffEntry(
                     new VerticalSourceStaffEntryContainer(measure.parentSourceMeasure,
                                                           measure.parentSourceMeasure.AbsoluteTimestamp,
@@ -4232,7 +4234,8 @@ export abstract class MusicSheetCalculator {
         graphicalNote.sourceNote.halfTone = pitch.getHalfTone();
         // A note of a hidden voice (see Voice.isHiddenInShownInstrument()) gets no accidental, and doesn't alter the notes after it
         //   in the measure: the visible notes draw the accidentals they need, e.g. the alto the sharp drawn at the hidden soprano.
-        if (!graphicalNote.sourceNote.ParentVoiceEntry.ParentVoice.isHiddenInShownInstrument()) {
+        // Nor does a note that slashes are drawn in place of.
+        if (!graphicalNote.sourceNote.ParentVoiceEntry.ParentVoice.isHiddenInShownInstrument() && !graphicalNote.sourceNote.ReplacedBySlash) {
             accidentalCalculator.checkAccidental(graphicalNote, pitch);
         }
     }
@@ -4427,7 +4430,7 @@ export abstract class MusicSheetCalculator {
                         //   also where a second displaces a note head beside the others.
                         const fingeringPositionsX: Map<TechnicalInstruction, number> = new Map<TechnicalInstruction, number>();
                         for (const voiceEntry of gse.graphicalVoiceEntries) {
-                            if (voiceEntry.parentVoiceEntry.IsGrace) {
+                            if (voiceEntry.parentVoiceEntry.IsGrace || voiceEntry.notes[0]?.sourceNote.ReplacedBySlash) {
                                 continue;
                             }
                             const positionX: number = voiceEntry.noteHeadsCenterX === undefined ? staffEntryPositionX :
