@@ -1,8 +1,10 @@
 import { TieTypes } from "../../../Common/Enums";
 import { MusicSheetCalculator } from "../MusicSheetCalculator";
+import { IMeasureRange } from "../MusicSystemBuilder";
 import { VexFlowGraphicalSymbolFactory } from "./VexFlowGraphicalSymbolFactory";
 import { GraphicalMeasure } from "../GraphicalMeasure";
 import { VexFlowMeasureRepeat } from "./VexFlowMeasureRepeat";
+import { VexFlowSlashes } from "./VexFlowSlashes";
 import { MeasureRepeatInstruction, MeasureRepeatType } from "../../VoiceData/Instructions/MeasureRepeatInstruction";
 import { StaffLine } from "../StaffLine";
 import { SkyBottomLineBatchCalculator } from "../SkyBottomLineBatchCalculator";
@@ -189,6 +191,12 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     }
     this.beamsNeedUpdate = false;
     this.prepareMeasureRepeats();
+    // last, because they take their position from the notes of all staves, except those under measure repeat signs
+    for (const measure of this.graphicalMusicSheet.MeasureList.flat()) {
+      if (measure instanceof VexFlowMeasure) {
+        VexFlowSlashes.placeStaffEntries(measure);
+      }
+    }
   }
 
   /** Assigns repeat signs after fully written-out measures establish widths and system breaks. */
@@ -237,6 +245,45 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     }
   }
 
+  protected override findMeasureRepeatsToKeepInSystem(): IMeasureRange[] {
+    const ranges: IMeasureRange[] = [];
+    if (!this.rules.RenderMeasureRepeats) {
+      return ranges;
+    }
+    const {Staves: staves, SourceMeasures: sourceMeasures} = this.graphicalMusicSheet.ParentMusicSheet;
+    for (const staff of staves) {
+      if (!staff.isVisible() || staff.isTab) {
+        continue; // see tryCreateMeasureRepeat()
+      }
+      const staffIndex: number = staff.idInMusicSheet;
+      const units: {unitStart: number, length: number}[] = VexFlowMusicSheetCalculator.findMeasureRepeatUnits(sourceMeasures, staffIndex)
+        .filter(unit => unit.length > 1 && unit.unitStart - unit.length >= this.rules.MinMeasureToDrawIndex &&
+          // (a multiple rest measure has no sign, also as the pattern)
+          !sourceMeasures.slice(unit.unitStart - unit.length, unit.unitStart + unit.length).some(measure => measure.isReducedToMultiRest));
+      if (units.length === 0) {
+        continue;
+      }
+      const wavyLineRanges: IMeasureRange[] = this.findWavyLineRanges(sourceMeasures, staffIndex);
+      for (const unit of units) {
+        if (VexFlowMusicSheetCalculator.canAbbreviateMeasureRepeatUnit(sourceMeasures, staffIndex, unit.unitStart, unit.length, wavyLineRanges)) {
+          ranges.push({start: unit.unitStart, end: unit.unitStart + unit.length - 1});
+        }
+      }
+    }
+    // join the ranges of different staves that overlap: a break between them would split one of them
+    ranges.sort((a, b) => a.start - b.start);
+    const joined: IMeasureRange[] = [];
+    for (const range of ranges) {
+      const last: IMeasureRange = joined[joined.length - 1];
+      if (last && range.start <= last.end) {
+        last.end = Math.max(last.end, range.end);
+      } else {
+        joined.push(range);
+      }
+    }
+    return joined;
+  }
+
   /** Groups each staff's contiguous valid repeat declarations into complete units. */
   private static findMeasureRepeatUnits(measures: SourceMeasure[], staffIndex: number):
       {unitStart: number, length: number, slashes: number}[] {
@@ -264,7 +311,8 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     return units;
   }
 
-  /** Assigns a repeat sign when its unit and referenced pattern are visible and abbreviable. */
+  /** Assigns a repeat sign when its unit and referenced pattern are visible and abbreviable.
+   *  (findMeasureRepeatsToKeepInSystem() checks the same before the systems are built.) */
   private tryCreateMeasureRepeat(sourceMeasures: SourceMeasure[], byMeasure: Map<SourceMeasure, VexFlowMeasure>, staffIndex: number,
       unit: {unitStart: number, length: number, slashes: number}, wavyLineRanges: {start: number, end: number}[]): void {
     if (unit.unitStart < this.rules.MinMeasureToDrawIndex || unit.unitStart + unit.length - 1 > this.rules.MaxMeasureToDrawIndex) {
@@ -654,9 +702,11 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       }
       // all voices that belong to one stave are collectively added to create a common context in VexFlow.
       formatter.joinVoices(voices);
+      VexFlowSlashes.makeRoomForBeatRepeats(measure as VexFlowMeasure);
     }
 
-    let minStaffEntriesWidth: number = 12; // a typical measure has roughly a length of 3*StaffHeight (3*4 = 12)
+    const slashesWidth: number = VexFlowSlashes.minimumWidth(measures);
+    let minStaffEntriesWidth: number = Math.max(12, slashesWidth); // a typical measure has roughly a length of 3*StaffHeight (3*4 = 12)
     const parentSourceMeasure: SourceMeasure = measures[0].parentSourceMeasure;
     // the voicing space bonus addition makes the voicing more relaxed. With a bonus of 0 the notes are basically completely squeezed together.
     const staffEntryFactor: number = 0.3;
@@ -698,6 +748,8 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
         }
         minStaffEntriesWidth *= this.rules.PickupMeasureWidthMultiplier;
       }
+
+      minStaffEntriesWidth = Math.max(minStaffEntriesWidth, slashesWidth);
 
         // TODO this could use some fine-tuning. currently using *1.5 + 1 by default, results in decent spacing.
       // firstMeasure.formatVoices = (w: number) => {
@@ -773,13 +825,21 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       }
     }
 
+    const slashesSetWidth: boolean = minStaffEntriesWidth === slashesWidth;
     for (const graphicalMeasure of measures) {
       if (!graphicalMeasure) {
         continue;
       }
       for (const staffEntry of graphicalMeasure.staffEntries) {
-        // here the measure modifiers are not yet set, therefore the begin instruction width will be empty
-        (<VexFlowStaffEntry>staffEntry).calculateXPosition();
+        if (slashesSetWidth || VexFlowSlashes.standsWithoutNotes(staffEntry)) {
+          // e.g. a chord symbol: the stave doesn't have its width yet. In proportion, for calculateMeasureWidthFromStaffEntries().
+          // Notes have the positions of a narrower measure if the slashes give it its width: it would get wider for chord symbols than needed.
+          staffEntry.PositionAndShape.RelativePosition.x = (VF as any).Note.STAVEPADDING / unitInPixels +
+            staffEntry.relInMeasureTimestamp.RealValue / parentSourceMeasure.Duration.RealValue * minStaffEntriesWidth;
+        } else {
+          // here the measure modifiers are not yet set, therefore the begin instruction width will be empty
+          (<VexFlowStaffEntry>staffEntry).calculateXPosition();
+        }
       }
     }
     //Can't quite figure out why, but this is the calculation that needs redone to have consistent rendering.
@@ -1398,6 +1458,23 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
       endNote.sourceNote.TieStopWithoutStartDirection
     );
     (endNote.parentVoiceEntry.parentStaffEntry.parentMeasure as VexFlowMeasure).vfTies.push(vfTie);
+  }
+
+  /** The position of e.g. words. Over slashes without a staff entry at the time, that of the slash or the place between slashes. */
+  protected getRelativePositionInStaffLineFromTimestamp(timestamp: Fraction, verticalIndex: number, staffLine: StaffLine,
+    multiStaffInstrument: boolean, firstVisibleMeasureRelativeX: number = 0.0, useLeftStaffEntryBorder: boolean = false
+  ): PointF2D {
+    const measure: GraphicalMeasure = staffLine?.Measures.find(({ parentSourceMeasure, staffEntries }) =>
+      parentSourceMeasure?.SlashRegions.has(verticalIndex) &&
+      parentSourceMeasure.isInSlashes(verticalIndex, Fraction.minus(timestamp, parentSourceMeasure.AbsoluteTimestamp)) &&
+      !staffEntries.some(entry => entry.getAbsoluteTimestamp().Equals(timestamp)));
+    if (measure) {
+      const time: number = timestamp.RealValue - measure.parentSourceMeasure.AbsoluteTimestamp.RealValue;
+      const xInMeasure: number = VexFlowSlashes.middleOfSlashAt(measure as VexFlowMeasure, time) / unitInPixels;
+      return new PointF2D(measure.PositionAndShape.RelativePosition.x + xInMeasure, 0.0);
+    }
+    return super.getRelativePositionInStaffLineFromTimestamp(timestamp, verticalIndex, staffLine, multiStaffInstrument,
+      firstVisibleMeasureRelativeX, useLeftStaffEntryBorder);
   }
 
   protected calculateDynamicExpressionsForMultiExpression(multiExpression: MultiExpression, measureIndex: number, staffIndex: number): void {
@@ -3281,10 +3358,10 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
     return parentMeasure?.NotesAreAbbreviated === true;
   }
 
-  /** Whether the note belongs to a hidden voice of a shown instrument (Voice.isHiddenInShownInstrument()), which isn't drawn:
-   *  then neither is a slur or glissando from or to it. */
-  private isInHiddenVoice(note: Note): boolean {
-    return note?.ParentVoiceEntry?.ParentVoice?.isHiddenInShownInstrument() === true;
+  /** Whether the note belongs to a hidden voice of a shown instrument (Voice.isHiddenInShownInstrument()), which isn't drawn,
+   *  or slashes are drawn instead of it (Note.ReplacedBySlash): then neither is a slur or glissando from or to it. */
+  private isInHiddenVoiceOrSlashes(note: Note): boolean {
+    return note?.ParentVoiceEntry?.ParentVoice?.isHiddenInShownInstrument() === true || note?.ReplacedBySlash === true;
   }
 
   protected calculateSlurs(): void {
@@ -3348,7 +3425,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
                     if (this.measureRepeatHidesNote(slur.StartNote) && this.measureRepeatHidesNote(slur.EndNote)) {
                       continue;
                     }
-                    if (this.isInHiddenVoice(slur.StartNote) || this.isInHiddenVoice(slur.EndNote)) {
+                    if (this.isInHiddenVoiceOrSlashes(slur.StartNote) || this.isInHiddenVoiceOrSlashes(slur.EndNote)) {
                       continue;
                     }
                     // add new VexFlowSlur to List
@@ -3504,7 +3581,7 @@ export class VexFlowMusicSheetCalculator extends MusicSheetCalculator {
                   if (this.measureRepeatHidesNote(gliss.StartNote) && this.measureRepeatHidesNote(gliss.EndNote)) {
                     continue;
                   }
-                  if (this.isInHiddenVoice(gliss.StartNote) || this.isInHiddenVoice(gliss.EndNote)) {
+                  if (this.isInHiddenVoiceOrSlashes(gliss.StartNote) || this.isInHiddenVoiceOrSlashes(gliss.EndNote)) {
                     continue;
                   }
                   // add new VexFlowGlissando to List

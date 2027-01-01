@@ -25,7 +25,7 @@ export class VexFlowGraphicalNote extends GraphicalNote {
         if (note.Pitch) {
             // TODO: Maybe shift to Transpose function when available
             const drawPitch: Pitch = note.isRest() ? note.Pitch : OctaveShift.getPitchFromOctaveShift(note.Pitch, octaveShift);
-            this.vfpitch = VexFlowConverter.pitch(drawPitch, note.isRest(), this.clef, this.sourceNote.Notehead);
+            this.vfpitch = this.vfPitchOf(drawPitch);
             this.vfpitch[1] = undefined;
         }
     }
@@ -56,7 +56,7 @@ export class VexFlowGraphicalNote extends GraphicalNote {
         // revert octave shift, as the placement of the note is independent of octave brackets
         const drawPitch: Pitch = this.drawPitch(pitch);
         // recalculate the pitch, and this time don't ignore the accidental:
-        this.vfpitch = VexFlowConverter.pitch(drawPitch, this.sourceNote.isRest(), this.clef, this.sourceNote.Notehead);
+        this.vfpitch = this.vfPitchOf(drawPitch);
         // sharp-sharp and double-sharp are both DOUBLESHARP, natural-sharp is a SHARP and natural-flat a FLAT:
         //   only AccidentalXml tells them apart, and drawPitch doesn't keep it.
         //   VexFlowConverter.StaveNote() draws each of them as two accidentals, like "###".
@@ -69,6 +69,12 @@ export class VexFlowGraphicalNote extends GraphicalNote {
         //}
     }
 
+    /** Where the note is drawn as given to VexFlow: at its pitch, or on the middle line for a slash (Note.IsRhythmSlash). */
+    private vfPitchOf(drawPitch: Pitch): [string, string, ClefInstruction] {
+        const pitch: Pitch = this.sourceNote.IsRhythmSlash ? VexFlowConverter.middleLinePitch(this.clef) : drawPitch;
+        return VexFlowConverter.pitch(pitch, this.sourceNote.isRest(), this.clef, this.sourceNote.Notehead);
+    }
+
     public drawPitch(pitch: Pitch): Pitch {
         return OctaveShift.getPitchFromOctaveShift(pitch, this.octaveShift);
     }
@@ -76,7 +82,7 @@ export class VexFlowGraphicalNote extends GraphicalNote {
     public Transpose(keyInstruction: KeyInstruction, activeClef: ClefInstruction, halfTones: number, octaveEnum: OctaveEnum): Pitch {
         const tranposedPitch: Pitch = super.Transpose(keyInstruction, activeClef, halfTones, octaveEnum);
         const drawPitch: Pitch = OctaveShift.getPitchFromOctaveShift(tranposedPitch, this.octaveShift);
-        this.vfpitch = VexFlowConverter.pitch(drawPitch, this.sourceNote.isRest(), this.clef, this.sourceNote.Notehead);
+        this.vfpitch = this.vfPitchOf(drawPitch);
         this.vfpitch[1] = undefined;
         return drawPitch;
     }
@@ -94,9 +100,9 @@ export class VexFlowGraphicalNote extends GraphicalNote {
     public notehead(vfNote: VF.StemmableNote = undefined): {line: number} {
         let vfnote: any = vfNote;
         if (!vfnote) {
-            vfnote = (this.vfnote[0] as any);
+            vfnote = this.vfnote?.[0]; // a chord in slashes with stems has only one
         }
-        const noteheads: any = vfnote.note_heads;
+        const noteheads: any = vfnote?.note_heads;
         if (noteheads && noteheads.length > this.vfnoteIndex && noteheads[this.vfnoteIndex]) {
             return vfnote.note_heads[this.vfnoteIndex];
         } else {

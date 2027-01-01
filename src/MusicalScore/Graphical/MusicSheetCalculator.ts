@@ -25,7 +25,7 @@ import { MultiExpression, MultiExpressionEntry } from "../VoiceData/Expressions/
 import { MoodExpression } from "../VoiceData/Expressions/MoodExpression";
 import { UnknownExpression } from "../VoiceData/Expressions/UnknownExpression";
 import { StaffEntryLink } from "../VoiceData/StaffEntryLink";
-import { MusicSystemBuilder } from "./MusicSystemBuilder";
+import { IMeasureRange, MusicSystemBuilder } from "./MusicSystemBuilder";
 import { SystemLinesEnum } from "./SystemLinesEnum";
 import { MultiTempoExpression } from "../VoiceData/Expressions/MultiTempoExpression";
 import { Repetition } from "../MusicSource/Repetition";
@@ -1344,6 +1344,7 @@ export abstract class MusicSheetCalculator {
         // build the MusicSystems (and StaffLines)
         const musicSystemBuilder: MusicSystemBuilder = new MusicSystemBuilder();
         musicSystemBuilder.initialize(this.graphicalMusicSheet, visibleMeasureList, numberOfStaffLines);
+        musicSystemBuilder.MeasuresToKeepInSystem = this.findMeasureRepeatsToKeepInSystem();
         this.musicSystems = musicSystemBuilder.buildMusicSystems();
 
         this.formatMeasures();
@@ -1515,6 +1516,11 @@ export abstract class MusicSheetCalculator {
         }
     }
 
+    /** The ranges of measures (first and last index) with one measure repeat sign, which needs them in one system. */
+    protected findMeasureRepeatsToKeepInSystem(): IMeasureRange[] {
+        return []; // see VexFlowMusicSheetCalculator
+    }
+
     protected calculateMarkedAreas(): void {
         //log.debug("calculateMarkedAreas not implemented");
         return;
@@ -1654,7 +1660,9 @@ export abstract class MusicSheetCalculator {
             }
             for (const graphicalChordContainer of staffEntry.graphicalChordContainers) {
                 // check for chord not over a note
-                if (staffEntry.graphicalVoiceEntries.length === 0 && staffEntry.relInMeasureTimestamp.RealValue > 0) {
+                // (over slashes, the staff entry has its position without a note, see VexFlowSlashes.placeStaffEntries())
+                if (staffEntry.graphicalVoiceEntries.length === 0 && staffEntry.relInMeasureTimestamp.RealValue > 0 &&
+                    !measure.parentSourceMeasure.isInSlashes(measure.ParentStaff.idInMusicSheet, staffEntry.relInMeasureTimestamp)) {
                     // re-position (second chord symbol on whole measure rest)
                     let firstNoteStartX: number = 0;
                     if (measure.staffEntries[0].relInMeasureTimestamp.RealValue === 0) {
@@ -3003,6 +3011,12 @@ export abstract class MusicSheetCalculator {
         this.graphicalMusicSheet.MusicPages = [];
     }
 
+    /** The note that stands for its chord in slashes with stems (Note.IsRhythmSlash). */
+    private noteDrawnAsSlash(voiceEntry: VoiceEntry): Note {
+        const visibleNotes: Note[] = voiceEntry.Notes.filter(note => note.isVisible());
+        return visibleNotes.find(note => note.PrintObject && note.Notehead?.Shape !== NoteHeadShape.NONE) ?? visibleNotes[0] ?? voiceEntry.Notes[0];
+    }
+
     protected handleVoiceEntry(voiceEntry: VoiceEntry, graphicalStaffEntry: GraphicalStaffEntry,
                                accidentalCalculator: AccidentalCalculator, openLyricWords: LyricWord[],
                                activeClef: ClefInstruction,
@@ -3033,6 +3047,9 @@ export abstract class MusicSheetCalculator {
             graphicalTabVoiceEntry = tabStaffEntry.findOrCreateGraphicalVoiceEntry(voiceEntry);
         }
 
+        const slashedNote: Note = voiceEntry.Notes[0]?.IsRhythmSlash ? this.noteDrawnAsSlash(voiceEntry) : undefined;
+        // the beam and tuplets of a chord can be those of a note that isn't the one drawn as its slash
+        const slashRhythm: Note = slashedNote && voiceEntry.Notes.find(note => note.NoteBeam || note.NoteTuplets.length > 0);
         for (let idx: number = 0, len: number = voiceEntry.Notes.length; idx < len; ++idx) {
             const note: Note = voiceEntry.Notes[idx];
             if (!note) {
@@ -3051,26 +3068,31 @@ export abstract class MusicSheetCalculator {
             if (note.Pitch) {
                 this.checkNoteForAccidental(graphicalNote, accidentalCalculator, activeClef, octaveShiftValue);
             }
+            if (slashedNote && note !== slashedNote) {
+                continue; // one slash for a chord, but all its notes are transposed
+            }
             this.resetYPositionForLeadSheet(graphicalNote.PositionAndShape);
             graphicalStaffEntry.addGraphicalNoteToListAtCorrectYPosition(gve, graphicalNote);
             graphicalNote.PositionAndShape.calculateBoundingBox();
             if (!this.leadSheet) {
+                const noteWithRhythm: Note = slashRhythm ?? note;
                 // Include the note in its beam if it's visible, or if its notehead is hidden but shared with a
                 // visible unison note in another voice (print-object="no") - then its stem still has to join the
                 // beam (emanating from the shared notehead) instead of becoming an orphan flagged note.
                 // E.g. Beethoven Moonlight Sonata 1st mvt. m.37 (test_unison_notehead_moonlight_sonata_measure37).
-                if (note.NoteBeam !== undefined && (note.isVisible() || note.sharesNoteheadWithVisibleUnisonNote())) {
+                const beam: Beam = noteWithRhythm.NoteBeam;
+                if (beam !== undefined && (note.isVisible() || note.sharesNoteheadWithVisibleUnisonNote())) {
                     if (!(note instanceof TabNote) || this.rules.TabBeamsRendered) {
-                        this.handleBeam(graphicalNote, note.NoteBeam, openBeams);
+                        this.handleBeam(graphicalNote, beam, openBeams);
                     }
                 }
                 // Same for its tuplet: hidden or not, the note is one of the tuplet's notes, so the tuplet number
                 // (and bracket) has to span it. Leaving it out built the VF.Tuplet from the remaining notes and
                 // centered the number over those, off the beam's center.
                 // E.g. Debussy Arabesque no. 1 m.3 (test_unison_notehead_tuplet_arabesque_measure3).
-                if (note.NoteTuplets.length > 0 && (note.isVisible() || note.sharesNoteheadWithVisibleUnisonNote())) {
+                if (noteWithRhythm.NoteTuplets.length > 0 && (note.isVisible() || note.sharesNoteheadWithVisibleUnisonNote())) {
                     // a note can be part of more than one tuplet (nested tuplets); add it to each of them
-                    for (const noteTuplet of note.NoteTuplets) {
+                    for (const noteTuplet of noteWithRhythm.NoteTuplets) {
                         this.handleTuplet(graphicalNote, noteTuplet, openTuplets);
                     }
                 }
@@ -3656,7 +3678,11 @@ export abstract class MusicSheetCalculator {
             // console.log('tie not found in measure number ' + measureIndex - 1);
             return;
         }
-        startGraphicalStaffEntry.ties.push(tie);
+        const firstNote: Note = tie.Notes[startNoteIndex];
+        if (!firstNote.IsRhythmSlash || !startGraphicalStaffEntry.ties.some(other =>
+            other.Notes.some(note => note.ParentVoiceEntry === firstNote.ParentVoiceEntry))) { // a chord drawn as one slash has one tie
+            startGraphicalStaffEntry.ties.push(tie);
+        }
 
         let startGse: GraphicalStaffEntry = startGraphicalStaffEntry;
         let startNote: GraphicalNote = undefined;
@@ -3679,6 +3705,10 @@ export abstract class MusicSheetCalculator {
                     // A hidden voice shares these visible noteheads, whose own tie already connects them.
                     // Check all memberships: a technique endpoint can also start a sustain.
                     continue;
+                }
+                if (startNote.sourceNote.IsRhythmSlash && startGse.GraphicalTies.some(other =>
+                    other.StartNote === startNote && other.EndNote === endNote && other.GetTie.Type === tie.Type)) {
+                    continue; // the ties of a chord drawn as one slash (Note.IsRhythmSlash)
                 }
                 const graphicalTie: GraphicalTie = this.createGraphicalTie(tie, startGse, endGse, startNote, endNote);
                 startGse.GraphicalTies.push(graphicalTie);
@@ -4107,7 +4137,7 @@ export abstract class MusicSheetCalculator {
         // if there are no staffEntries in this measure, create a rest for the whole measure:
         // check OSMDOptions.fillEmptyMeasuresWithWholeRest
         if (this.rules.FillEmptyMeasuresWithWholeRest >= 1) { // fill measures with no notes given with whole rests, visible (1) or invisible (2)
-            if (measure.staffEntries.length === 0) {
+            if (measure.staffEntries.length === 0 && !measure.parentSourceMeasure.SlashRegions.has(measure.ParentStaff.idInMusicSheet)) {
                 const sourceStaffEntry: SourceStaffEntry = new SourceStaffEntry(
                     new VerticalSourceStaffEntryContainer(measure.parentSourceMeasure,
                                                           measure.parentSourceMeasure.AbsoluteTimestamp,
@@ -4232,7 +4262,9 @@ export abstract class MusicSheetCalculator {
         graphicalNote.sourceNote.halfTone = pitch.getHalfTone();
         // A note of a hidden voice (see Voice.isHiddenInShownInstrument()) gets no accidental, and doesn't alter the notes after it
         //   in the measure: the visible notes draw the accidentals they need, e.g. the alto the sharp drawn at the hidden soprano.
-        if (!graphicalNote.sourceNote.ParentVoiceEntry.ParentVoice.isHiddenInShownInstrument()) {
+        // Nor does a note in slash notation, which shows no pitch.
+        if (!graphicalNote.sourceNote.ParentVoiceEntry.ParentVoice.isHiddenInShownInstrument() &&
+            !graphicalNote.sourceNote.HasPitchHiddenBySlashes) {
             accidentalCalculator.checkAccidental(graphicalNote, pitch);
         }
     }
@@ -4427,7 +4459,7 @@ export abstract class MusicSheetCalculator {
                         //   also where a second displaces a note head beside the others.
                         const fingeringPositionsX: Map<TechnicalInstruction, number> = new Map<TechnicalInstruction, number>();
                         for (const voiceEntry of gse.graphicalVoiceEntries) {
-                            if (voiceEntry.parentVoiceEntry.IsGrace) {
+                            if (voiceEntry.parentVoiceEntry.IsGrace || voiceEntry.notes[0]?.sourceNote.ReplacedBySlash) {
                                 continue;
                             }
                             const positionX: number = voiceEntry.noteHeadsCenterX === undefined ? staffEntryPositionX :

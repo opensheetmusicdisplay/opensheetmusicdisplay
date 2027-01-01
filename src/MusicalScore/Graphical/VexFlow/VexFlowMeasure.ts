@@ -2,6 +2,7 @@ import Vex from "vexflow";
 import VF = Vex.Flow;
 import {GraphicalMeasure} from "../GraphicalMeasure";
 import {VexFlowMeasureRepeat} from "./VexFlowMeasureRepeat";
+import {VexFlowSlashes} from "./VexFlowSlashes";
 import {SourceMeasure} from "../../VoiceData/SourceMeasure";
 import {Staff} from "../../VoiceData/Staff";
 import {StaffLine} from "../StaffLine";
@@ -612,6 +613,9 @@ export class VexFlowMeasure extends GraphicalMeasure {
             this.MeasureRepeat.draw(ctx, this);
         } else {
             this.drawNotes(ctx);
+            if (this.parentSourceMeasure?.SlashRegions.has(this.ParentStaff.idInMusicSheet)) {
+                VexFlowSlashes.draw(ctx, this);
+            }
         }
         ctx.closeGroup(); // close measure group
 
@@ -1284,6 +1288,20 @@ export class VexFlowMeasure extends GraphicalMeasure {
     }
 
     /**
+     * The Vexflow note of a beam's source note. A chord drawn as one slash has a GraphicalNote for each note, but only the
+     * one drawn for the chord has a Vexflow note.
+     */
+    private getBeamVexFlowNote(graphicalNote: VexFlowGraphicalNote): VF.StaveNote {
+        const vfNote: VF.StaveNote = graphicalNote?.vfnote?.[0] as VF.StaveNote;
+        if (vfNote || !graphicalNote?.sourceNote.IsRhythmSlash) {
+            return vfNote;
+        }
+        const drawnNote: GraphicalNote = graphicalNote.parentVoiceEntry?.notes.find(
+            note => (note as VexFlowGraphicalNote).vfnote?.[0]);
+        return (drawnNote as VexFlowGraphicalNote)?.vfnote?.[0] as VF.StaveNote;
+    }
+
+    /**
      * The Vexflow notes of a beam across staves (see isCrossStaffBeam()), in their order, or undefined if one of them isn't
      * created (yet).
      */
@@ -1291,7 +1309,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
         const notes: VF.StaveNote[] = [];
         for (const sourceNote of beam.Notes) {
             const graphicalNote: VexFlowGraphicalNote = this.rules.GNote(sourceNote) as VexFlowGraphicalNote;
-            const vfNote: VF.StaveNote = graphicalNote?.vfnote?.[0] as VF.StaveNote;
+            const vfNote: VF.StaveNote = this.getBeamVexFlowNote(graphicalNote);
             if (!vfNote || vfNote.getCategory() !== "stavenotes") {
                 return undefined;
             }
@@ -1400,7 +1418,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
             const placed: {staffLine: StaffLine, x: number, headY: number, up: boolean}[] = [];
             for (const sourceNote of beam.Notes) {
                 const graphicalNote: VexFlowGraphicalNote = this.rules.GNote(sourceNote) as VexFlowGraphicalNote;
-                const vfNote: VF.StaveNote = graphicalNote?.vfnote?.[0] as VF.StaveNote;
+                const vfNote: VF.StaveNote = this.getBeamVexFlowNote(graphicalNote);
                 const staffEntry: GraphicalStaffEntry = graphicalNote?.parentVoiceEntry.parentStaffEntry;
                 if (!vfNote?.hasStem() || !staffEntry || staffLines.indexOf(staffEntry.parentMeasure.ParentStaffLine) < 0) {
                     continue;
@@ -1630,6 +1648,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
                 const unbeamableNote: boolean =
                     gve.parentVoiceEntry.IsGrace || // don't beam grace notes
                     noteIsQuarterOrLonger || // don't beam quarter or longer notes
+                    gNote.sourceNote.ReplacedBySlash || // don't beam notes that aren't drawn
                     beamedNotes.includes(vfStaveNote);
                 if (unbeamableNote || startsNewGroup) { // end beam
                     if (consecutiveBeamableNotes.length >= 2) {

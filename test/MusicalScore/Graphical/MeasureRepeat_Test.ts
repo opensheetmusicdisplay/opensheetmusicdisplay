@@ -735,4 +735,253 @@ describe("Measure repeat presentation: edge cases", () => {
         const staffLine: StaffLine = osmd.GraphicSheet.MusicPages[0].MusicSystems[0].StaffLines[0];
         expect(staffLine.GraphicalSlurs.length, "the hidden slur is never constructed").to.equal(0);
     });
+
+    // --- system breaks ---
+
+    const quarters: string = "<note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>"
+        .repeat(4);
+    const repeatStart: (measures: number) => string = (measures) => `<attributes><measure-style>
+        <measure-repeat type="start" slashes="${measures}">${measures}</measure-repeat></measure-style></attributes>`;
+    const repeatStop: string = '<attributes><measure-style><measure-repeat type="stop"/></measure-style></attributes>';
+
+    /** @param parts the measures of each part */
+    function score(...parts: string[][]): Document {
+        return new DOMParser().parseFromString(`<score-partwise version="4.0"><part-list>
+            ${parts.map((_, i) => `<score-part id="P${i}"><part-name>P</part-name></score-part>`).join("")}</part-list>
+            ${parts.map((measures, i) => `<part id="P${i}">${measures.map((measure, m) => `<measure number="${m + 1}">
+                ${m === 0 ? "<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>" : ""}
+                ${measure}</measure>`).join("")}</part>`).join("")}</score-partwise>`, "text/xml");
+    }
+
+    /** The measures of a repeat, filled with the given content. */
+    function repeated(measures: number, content: string): string[] {
+        return [repeatStart(measures) + content, ...Array(measures - 1).fill(content)];
+    }
+
+    function signs(): number {
+        return container.querySelectorAll(".vf-measure-repeat").length;
+    }
+
+    /** The number of measures in each system. */
+    function systems(): number[] {
+        return osmd.GraphicSheet.MusicPages.flatMap(page => page.MusicSystems).map(system => system.StaffLines[0].Measures.length);
+    }
+
+    it.each([["notes", quarters], ["nothing", ""]])("keeps the measures of a repeat sign in one system, filled with %s", async (_, content) => {
+        await osmd.load(score([...Array(4).fill(quarters), ...repeated(4, content), repeatStop + quarters]));
+        for (const width of [1100, 1000, 900, 800]) {
+            container.style.width = `${width}px`;
+            osmd.render();
+            expect(signs(), `width ${width}, systems of ${systems()}`).to.equal(1);
+        }
+        expect(systems()[0], "narrow: a break before the repeat").to.equal(4);
+    });
+
+    const eighths: string = quarters.replace(/<duration>1/g, "<duration>0.5").replace(/quarter/g, "eighth").repeat(2);
+    /** The score with two divisions to a quarter, for eighths. */
+    const withEighths: (...parts: string[][]) => Document = (...parts) => new DOMParser().parseFromString(
+        new XMLSerializer().serializeToString(score(...parts)).replace(/<divisions>1</g, "<divisions>2<")
+            .replace(/<duration>([\d.]+)</g, (_, duration: string) => `<duration>${+duration * 2}<`), "text/xml");
+
+    const repeatBarline: (direction: "forward" | "backward") => string = (direction) =>
+        `<barline location="${direction === "forward" ? "left" : "right"}"><repeat direction="${direction}"/></barline>`;
+    const bassClefAtEnd: string = "<attributes><clef><sign>F</sign><line>4</line></clef></attributes>";
+    it.each([["after the part name and time signature", "", "P", undefined], ["after a long part name", "", "Acoustic Guitar", undefined],
+        ["before a key change", "<attributes><key><fifths>-6</fifths></key></attributes>", "P", undefined],
+        ["with a clef change in another staff", "", "P", [...Array(6).fill(quarters), quarters + bassClefAtEnd, quarters, quarters]],
+        ["between repeat barlines", repeatBarline("forward"), "P", undefined],
+    ])("draws the sign in every width that has room for the repeat in a system, %s", async (_, after, name, otherPart: string[]) => {
+        const sheet: (firstOfRepeat: string) => Document = (firstOfRepeat) => {
+            const repeat: string[] = repeated(4, eighths);
+            if (after === repeatBarline("forward")) {
+                repeat[3] += repeatBarline("backward");
+            }
+            const keyOfC: string = "<attributes><key><fifths>0</fifths></key></attributes>"; // without one, a later key is moved to the start
+            const measures: string[] = [keyOfC + quarters, ...Array(3).fill(quarters), firstOfRepeat + repeat[0],
+                ...repeat.slice(1), repeatStop + after + eighths];
+            const document: Document = withEighths(...(otherPart ? [measures, otherPart] : [measures]));
+            document.querySelector("part-name").textContent = name;
+            return document;
+        };
+        const signsByWidth: (document: Document) => Promise<number[]> = async (document) => {
+            await osmd.load(document);
+            const result: number[] = [];
+            for (let width: number = 700; width <= 1700; width += 10) {
+                container.style.width = `${width}px`;
+                osmd.render();
+                result.push(signs());
+            }
+            return result;
+        };
+        const kept: number[] = await signsByWidth(sheet(""));
+        osmd.EngravingRules.NewSystemAtXMLNewSystemAttribute = true;
+        const withBreak: number[] = await signsByWidth(sheet('<print new-system="yes"/>'));
+        expect(withBreak, "premise: too narrow and wide enough for the repeat").to.include(0).and.to.include(1);
+        expect(kept.filter((count, i) => count < withBreak[i]), `${kept} with a break ${withBreak}`).to.have.length(0);
+    });
+
+    const plainPart: string[] = Array(9).fill(quarters);
+    it.each([["between repeat barlines", quarters, repeatBarline("forward"), repeatBarline("backward"), 800, []],
+        // (the time signature is shown again after it)
+        ["after a final barline", quarters + '<barline location="right"><bar-style>light-heavy</bar-style></barline>', "", "", 900, []],
+        ["below another part, with abbreviated part names", quarters, "", "", 800, [plainPart]],
+    ])("breaks no system before a repeat %s that has no room in the next one either", async (_, before, atStart, atEnd, minWidth, otherParts: string[][]) => {
+        const [first, ...others]: string[] = repeated(4, eighths);
+        const document: Document = withEighths(...otherParts, [...Array(3).fill(quarters), before, atStart + first, others[0], others[1],
+            others[2] + atEnd, repeatStop + (otherParts.length > 0 ? quarters : eighths)]);
+        document.querySelectorAll("part-name").forEach(name => name.insertAdjacentHTML("afterend", "<part-abbreviation>A. Gtr.</part-abbreviation>"));
+        await osmd.load(document);
+        let widthsWithoutSign: number = 0;
+        for (let width: number = minWidth; width <= minWidth + 200; width += 5) {
+            container.style.width = `${width}px`;
+            osmd.EngravingRules.RenderMeasureRepeats = true;
+            osmd.render();
+            if (signs() === 0) {
+                widthsWithoutSign++;
+                const withRepeat: number[] = systems();
+                osmd.EngravingRules.RenderMeasureRepeats = false;
+                osmd.render();
+                expect(withRepeat, `width ${width}`).to.deep.equal(systems());
+            }
+        }
+        expect(widthsWithoutSign, "premise").to.be.within(1, 40);
+    });
+
+    it("breaks systems in batches (renderNext()) as in render()", async () => {
+        await osmd.load(score([...Array(5).fill(quarters), ...repeated(4, quarters), ...Array(4).fill(quarters), repeatStop + quarters]));
+        // the drawn measures with their positions: the batches draw each system once, as the layout then has it
+        const drawn: () => string[] = () => Array.from(container.querySelectorAll("[id^=osmd-m]"), (measure: Element): string =>
+            `${measure.id} ${Math.round(measure.getBoundingClientRect().left - container.getBoundingClientRect().left)}`).sort();
+        for (let width: number = 400; width <= 1200; width += 100) {
+            for (const measures of [1, 3, 6]) {
+                container.style.width = `${width}px`;
+                osmd.render();
+                const drawnAtOnce: string[] = drawn();
+                while (!osmd.renderNext({ measures }).done) {
+                    // draws the next batch
+                }
+                expect(drawn(), `width ${width}, batches of ${measures} measures`).to.deep.equal(drawnAtOnce);
+            }
+        }
+    });
+
+    it("keeps the measures of a repeat sign in one system with a number of measures per system", async () => {
+        await osmd.load(score([...Array(5).fill(quarters), ...repeated(2, quarters), repeatStop + quarters]));
+        osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = 6;
+        osmd.render();
+        expect(systems()).to.deep.equal([5, 3]);
+        expect(signs()).to.equal(1);
+    });
+
+    it("keeps the overlapping repeats of two staves in one system", async () => {
+        const plain: string[] = Array(4).fill(quarters);
+        await osmd.load(score([...plain, ...repeated(4, quarters), repeatStop + quarters, quarters],
+                              [...plain, quarters, quarters, ...repeated(2, quarters), repeatStop + quarters, quarters]));
+        osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = 7;
+        osmd.render();
+        expect(systems()).to.deep.equal([4, 6]);
+        expect(signs()).to.equal(2);
+    });
+
+    it("breaks systems as without the repeat if it doesn't fit into one system, or isn't drawn as a sign", async () => {
+        await osmd.load(score([...Array(5).fill(quarters), ...repeated(4, quarters), repeatStop + quarters]));
+        osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = 3;
+        osmd.render();
+        expect(systems()).to.deep.equal([3, 3, 3, 1]);
+        osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = 6;
+        osmd.EngravingRules.RenderMeasureRepeats = false;
+        osmd.render();
+        expect(systems()).to.deep.equal([6, 4]);
+    });
+
+    it("breaks systems as without the repeat if it's wider than a system", async () => {
+        await osmd.load(score([...Array(4).fill(quarters), ...repeated(4, quarters), repeatStop + quarters]));
+        for (const width of [500, 550, 600]) {
+            container.style.width = `${width}px`;
+            osmd.EngravingRules.RenderMeasureRepeats = false;
+            osmd.render();
+            const without: number[] = systems();
+            expect(Math.max(...without), "premise: no room for the four measures").to.be.lessThan(4);
+            osmd.EngravingRules.RenderMeasureRepeats = true;
+            osmd.render();
+            expect(systems(), `width ${width}`).to.deep.equal(without);
+        }
+    });
+
+    it("keeps the measures of a repeat sign in one system below a hidden part with more notes", async () => {
+        const dense: string = eighths.repeat(2).replace(/<duration>0.5/g, "<duration>0.25").replace(/eighth/g, "16th");
+        await osmd.load(new DOMParser().parseFromString(new XMLSerializer().serializeToString(
+            score(Array(9).fill(dense), [...Array(4).fill(quarters), ...repeated(4, quarters), repeatStop + quarters]))
+            .replace(/<divisions>1</g, "<divisions>4<").replace(/<duration>([\d.]+)</g, (_, duration: string) => `<duration>${+duration * 4}<`), "text/xml"));
+        osmd.Sheet.Instruments[0].Visible = false;
+        osmd.updateGraphic();
+        for (const width of [1100, 1000, 900, 800]) {
+            container.style.width = `${width}px`;
+            osmd.render();
+            expect(signs(), `width ${width}, systems of ${systems()}`).to.equal(1);
+        }
+    });
+
+    it("breaks systems as without the repeat if its part is hidden, or in tablature", async () => {
+        const repeat: string[] = [...Array(4).fill(quarters), ...repeated(4, quarters), repeatStop + quarters];
+        osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = 6;
+        await osmd.load(score(Array(9).fill(quarters), repeat));
+        osmd.render();
+        expect(systems(), "premise: visible").to.deep.equal([4, 5]);
+        osmd.Sheet.Instruments[1].Visible = false;
+        osmd.updateGraphic();
+        osmd.render();
+        expect(systems(), "hidden").to.deep.equal([6, 3]);
+
+        const tablature: string = "<attributes><clef><sign>TAB</sign><line>5</line></clef>" +
+            "<staff-details><staff-lines>6</staff-lines></staff-details></attributes>";
+        const [first, ...others]: string[] = repeat.map(measure => measure.replace(/<\/note>/g,
+            "<notations><technical><string>1</string><fret>5</fret></technical></notations></note>"));
+        await osmd.load(score([tablature + first, ...others]));
+        osmd.render();
+        expect(osmd.GraphicSheet.MeasureList[0][0].isTabMeasure, "premise").to.equal(true);
+        expect(systems(), "tablature").to.deep.equal([6, 3]);
+    });
+
+    it("breaks systems as without the repeat if it's part of a multiple rest measure", async () => {
+        const wholeRest: string = '<note><rest measure="yes"/><duration>4</duration><voice>1</voice></note>';
+        const multipleRest: string = "<attributes><measure-style><multiple-rest>2</multiple-rest></measure-style></attributes>";
+        await osmd.load(score([...Array(5).fill(quarters), multipleRest + repeatStart(2) + wholeRest, wholeRest, repeatStop + quarters]));
+        osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = 6;
+        osmd.render();
+        expect(signs()).to.equal(0);
+        expect(systems()).to.deep.equal([6, 1]);
+    });
+
+    it("breaks systems as without the repeat if its measures have lyrics, which leave it without a sign", async () => {
+        const sung: string = quarters.replace("</note>", "<lyric><text>la</text></lyric></note>");
+        await osmd.load(score([...Array(5).fill(quarters), ...repeated(4, sung), repeatStop + quarters]));
+        osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = 6;
+        osmd.render();
+        expect(signs()).to.equal(0);
+        expect(systems()).to.deep.equal([6, 4]);
+    });
+
+    it("breaks systems as without the repeat if the measures it repeats are before the first drawn one", async () => {
+        await osmd.load(score([...Array(6).fill(quarters), ...repeated(4, quarters), repeatStop + quarters, quarters]));
+        osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = 5;
+        osmd.setOptions({ drawFromMeasureNumber: 4 });
+        osmd.render();
+        expect(signs()).to.equal(0);
+        expect(systems()).to.deep.equal([5, 4]);
+    });
+
+    it.each([["a new system", "", '<print new-system="yes"/>'], ["a new page", "", '<print new-page="yes"/>'],
+        ["a final barline", '<barline location="right"><bar-style>light-heavy</bar-style></barline>', ""],
+    ])("breaks systems as without the repeat if the file divides it with %s", async (_, atEnd, atStart) => {
+        const [first, second, ...others]: string[] = repeated(4, quarters);
+        await osmd.load(score([...Array(5).fill(quarters), first, second + atEnd, atStart + others[0], others[1], repeatStop + quarters]));
+        osmd.EngravingRules.NewSystemAtXMLNewSystemAttribute = true;
+        osmd.EngravingRules.NewPageAtXMLNewPageAttribute = true;
+        osmd.EngravingRules.NewPartAndSystemAfterFinalBarline = true;
+        osmd.EngravingRules.RenderXMeasuresPerLineAkaSystem = 6;
+        osmd.render();
+        expect(signs()).to.equal(0);
+        expect(systems()).to.deep.equal([6, 1, 3]);
+    });
 });
