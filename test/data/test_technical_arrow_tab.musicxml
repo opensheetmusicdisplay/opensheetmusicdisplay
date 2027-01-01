@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A notation staff and a TAB staff, both with <technical><arrow>. TabNote.addModifier
+     takes (modifier, index), the reverse of StaveNote, and a TAB measure must add each
+     arrow once. The last notation note is colored, so its arrow can be told from the others. -->
+<score-partwise version="4.0">
+  <work><work-title>Technical arrows on notation and TAB</work-title></work>
+  <part-list>
+    <score-part id="P1"><part-name>Guitar</part-name></score-part>
+  </part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <key><fifths>0</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>TAB</sign><line>5</line></clef>
+        <staff-details number="2">
+          <staff-lines>6</staff-lines>
+          <staff-tuning line="1"><tuning-step>E</tuning-step><tuning-octave>2</tuning-octave></staff-tuning>
+          <staff-tuning line="2"><tuning-step>A</tuning-step><tuning-octave>2</tuning-octave></staff-tuning>
+          <staff-tuning line="3"><tuning-step>D</tuning-step><tuning-octave>3</tuning-octave></staff-tuning>
+          <staff-tuning line="4"><tuning-step>G</tuning-step><tuning-octave>3</tuning-octave></staff-tuning>
+          <staff-tuning line="5"><tuning-step>B</tuning-step><tuning-octave>3</tuning-octave></staff-tuning>
+          <staff-tuning line="6"><tuning-step>E</tuning-step><tuning-octave>4</tuning-octave></staff-tuning>
+        </staff-details>
+      </attributes>
+      <note>
+        <unpitched><display-step>B</display-step><display-octave>4</display-octave></unpitched>
+        <duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff><notehead>x</notehead>
+        <notations><technical><arrow placement="above"><arrow-direction>down</arrow-direction></arrow></technical></notations>
+      </note>
+      <note>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+        <notations><technical><arrow placement="above"><arrow-direction>up</arrow-direction></arrow></technical></notations>
+      </note>
+      <note>
+        <pitch><step>B</step><octave>4</octave></pitch>
+        <duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+        <notations><technical><arrow placement="below"><arrow-direction>down</arrow-direction></arrow></technical></notations>
+      </note>
+      <note color="#ff0000">
+        <pitch><step>E</step><octave>5</octave></pitch>
+        <duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+        <notations><technical><arrow placement="above"><arrow-direction>up</arrow-direction></arrow></technical></notations>
+      </note>
+      <backup><duration>4</duration></backup>
+      <note>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>1</duration><voice>5</voice><type>quarter</type><staff>2</staff>
+        <notations><technical><string>1</string><fret>0</fret>
+          <arrow placement="above"><arrow-direction>down</arrow-direction></arrow></technical></notations>
+      </note>
+      <note>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>1</duration><voice>5</voice><type>quarter</type><staff>2</staff>
+        <notations><technical><string>1</string><fret>3</fret>
+          <arrow placement="above"><arrow-direction>up</arrow-direction></arrow></technical></notations>
+      </note>
+      <note>
+        <pitch><step>B</step><octave>4</octave></pitch>
+        <duration>1</duration><voice>5</voice><type>quarter</type><staff>2</staff>
+        <notations><technical><string>2</string><fret>0</fret>
+          <arrow placement="below"><arrow-direction>down</arrow-direction></arrow></technical></notations>
+      </note>
+      <note>
+        <pitch><step>E</step><octave>5</octave></pitch>
+        <duration>1</duration><voice>5</voice><type>quarter</type><staff>2</staff>
+        <notations><technical><string>1</string><fret>12</fret>
+          <arrow placement="above"><arrow-direction>up</arrow-direction></arrow></technical></notations>
+      </note>
+    </measure>
+  </part>
+</score-partwise>

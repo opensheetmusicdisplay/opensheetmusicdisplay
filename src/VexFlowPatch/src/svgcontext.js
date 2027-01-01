@@ -639,63 +639,25 @@ export class SVGContext {
 
   // This is an attempt (hack) to simulate the HTML5 canvas
   // arc method.
+  // VexFlowPatch: draw partial arcs and full circles around the given center.
   arc(x, y, radius, startAngle, endAngle, antiClockwise) {
-    function normalizeAngle(angle) {
-      while (angle < 0) {
-        angle += Math.PI * 2;
-      }
+    const TWO_PI = Math.PI * 2;
+    const normalizeAngle = (angle) => ((angle % TWO_PI) + TWO_PI) % TWO_PI;
+    const pointAt = (angle) => roundCoordinate(x + radius * Math.cos(angle)) + ' ' + roundCoordinate(y + radius * Math.sin(angle));
+    const arcTo = (from, to, large, sweep) => {
+      this.pathParts.push('M' + pointAt(from) + ' A' + roundCoordinate(radius) + ' ' + roundCoordinate(radius) +
+        ' 0 ' + (large ? 1 : 0) + ' ' + (sweep ? 1 : 0) + ' ' + pointAt(to));
+    };
 
-      while (angle > Math.PI * 2) {
-        angle -= Math.PI * 2;
-      }
-      return angle;
-    }
-
-    startAngle = normalizeAngle(startAngle);
-    endAngle = normalizeAngle(endAngle);
-
-    if (startAngle > endAngle) {
-      const tmp = startAngle;
-      startAngle = endAngle;
-      endAngle = tmp;
-      antiClockwise = !antiClockwise;
-    }
-
-    const delta = endAngle - startAngle;
-
-    if (delta > Math.PI) {
-      this.arcHelper(x, y, radius, startAngle, startAngle + delta / 2, antiClockwise);
-      this.arcHelper(x, y, radius, startAngle + delta / 2, endAngle, antiClockwise);
+    if (Math.abs(endAngle - startAngle) > TWO_PI - 1e-6) { // tolerance: rounding errors
+      // an SVG arc can't be a full circle: draw two halves
+      arcTo(startAngle, startAngle + Math.PI, false, antiClockwise);
+      arcTo(startAngle + Math.PI, startAngle + TWO_PI, false, antiClockwise);
     } else {
-      this.arcHelper(x, y, radius, startAngle, endAngle, antiClockwise);
+      const length = normalizeAngle(antiClockwise ? startAngle - endAngle : endAngle - startAngle);
+      arcTo(startAngle, endAngle, length > Math.PI, !antiClockwise);
     }
     return this;
-  }
-
-  arcHelper(x, y, radius, startAngle, endAngle, antiClockwise) {
-    const x1 = x + radius * Math.cos(startAngle);
-    const y1 = y + radius * Math.sin(startAngle);
-
-    const x2 = x + radius * Math.cos(endAngle);
-    const y2 = y + radius * Math.sin(endAngle);
-
-    let largeArcFlag = 0;
-    let sweepFlag = 0;
-    if (antiClockwise) {
-      sweepFlag = 1;
-      if (endAngle - startAngle < Math.PI) {
-        largeArcFlag = 1;
-      }
-    } else if (endAngle - startAngle > Math.PI) {
-      largeArcFlag = 1;
-    }
-
-    this.pathParts.push('M' + roundCoordinate(x1) + ' ' + roundCoordinate(y1) + ' A' +
-      roundCoordinate(radius) + ' ' + roundCoordinate(radius) + ' 0 ' + largeArcFlag + ' ' + sweepFlag + ' ' +
-      roundCoordinate(x2) + ' ' + roundCoordinate(y2));
-    if (!isNaN(this.pen.x) && !isNaN(this.pen.y)) {
-      this.peth += 'M' + this.pen.x + ' ' + this.pen.y;
-    }
   }
 
   closePath() {

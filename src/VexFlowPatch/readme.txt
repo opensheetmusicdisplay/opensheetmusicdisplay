@@ -186,6 +186,7 @@ measureText(text, true) returns the text advance (getComputedTextLength()) as th
 setRawFont(): use the whole family after the size (e.g. "Times New Roman" in "10pt Times New Roman"), not only its first word
 openGroup(cls, id, { strokeStyle: true }): the group gets the style of the lines drawn into it (e.g. fill="none" stroke="#000000"),
   which they inherit and leave out, like the SVG defaults that the root svg sets (see stave.js)
+arc(): draw partial arcs and full circles around the given center
 
 tables.js (custom addition):
 add inverted triangle notehead ('TI')
@@ -207,6 +208,13 @@ tickcontext.js (custom fix):
 preFormat(): add the x_shift of a note moved right (e.g. staggered beside another voice's note by StaveNote.format()) to
   the context's extraRightPx, so that the spacing makes room for it: the next note doesn't run into it, and a tie from it
   keeps its length
+
+technicalarrow.js (custom addition):
+MusicXML <technical><arrow>: a directional arrow (arrow-direction, including the four double-ended values)
+  or a circular arrow (circular-clockwise / circular-anticlockwise). A shaft and a filled head, placed like an
+  articulation outside the staff. Guitar down-strums from Dorico are <arrow-direction>down</arrow-direction>
+  with placement above. Formatted after articulations, so an arrow stacks beyond the marks already there.
+draw(): group class vf-technicalarrow. getExtent() is the box draw() uses, so a slur can keep clear of it.
 
 timesignature.js (fixed vexflow 4):
 open group to get SVG group+class for key signature
