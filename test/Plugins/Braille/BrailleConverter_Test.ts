@@ -1829,6 +1829,17 @@ describe("Braille Converter:", () => {
             expect(withSpace.charAt(1)).to.equal("\u2800"); // blank cell
         });
 
+        it("should convert Czech letters with diacritics instead of dropping them", () => {
+            // "kůň má rád déšť" - every accented letter has a Czech braille cell
+            expect(textToBraille("kůň má rád déšť")).to.equal(
+                "\u2805\u283e\u282b\u2800\u280d\u2821\u2800" +
+                "\u2817\u2821\u2819\u2800\u2819\u281c\u2831\u2833"
+            );
+            // Uppercase and decomposed (NFD) forms convert the same way
+            expect(textToBraille("RÁD")).to.equal(textToBraille("rád"));
+            expect(textToBraille("ra\u0301d")).to.equal(textToBraille("rád"));
+        });
+
         it("should convert digits to literary numbers (number sign + upper-cell digits)", () => {
             // Single digit: ⠼⠃ = number sign + upper-cell 2 (letter b pattern)
             expect(textToBraille("2")).to.equal(BRAILLE_NUMBER_SIGN + BRAILLE_UPPER_DIGITS[2]);
