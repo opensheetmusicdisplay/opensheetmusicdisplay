@@ -787,13 +787,21 @@ const BRAILLE_ALPHABET: Map<string, string> = new Map([
     ["s", BRAILLE_LETTER_S], ["t", BRAILLE_LETTER_T], ["u", BRAILLE_LETTER_U],
     ["v", BRAILLE_LETTER_V], ["w", BRAILLE_LETTER_W], ["x", BRAILLE_LETTER_X],
     ["y", BRAILLE_LETTER_Y], ["z", BRAILLE_LETTER_Z],
+    // Czech letters with diacritics (official Czech braille standard, as in
+    // liblouis cs-chardefs). Without these, Czech lyrics silently lost the
+    // accented letters, e.g. "rád" became "rd".
+    ["á", "\u2821"], ["č", "\u2829"], ["ď", "\u2839"], ["é", "\u281c"],
+    ["ě", "\u2823"], ["í", "\u280c"], ["ň", "\u282b"], ["ó", "\u282a"],
+    ["ř", "\u283a"], ["š", "\u2831"], ["ť", "\u2833"], ["ú", "\u282c"],
+    ["ů", "\u283e"], ["ý", "\u282f"], ["ž", "\u282e"],
 ]);
 
 /**
  * Convert a text string to braille literary characters (Grade 1 alphabet).
  * Used for instrument abbreviations in ensemble scores.
  *
- * - Letters (a-z, A-Z) are converted to braille lowercase (case-insensitive)
+ * - Letters (a-z, A-Z, and Czech letters with diacritics) are converted
+ *   to braille lowercase (case-insensitive)
  * - Digits (0-9) are converted to braille digits with number sign prefix
  * - Spaces become braille blank cells
  * - Periods (.) become dot 3 (abbreviation period)
@@ -805,7 +813,9 @@ const BRAILLE_ALPHABET: Map<string, string> = new Map([
 export function textToBraille(text: string): string {
     let result: string = "";
     let inNumber: boolean = false; // true while consecutive digits share one number sign
-    for (const ch of text) {
+    // Normalize so decomposed accents (e.g. "a" + combining acute) match
+    // the precomposed letters in BRAILLE_ALPHABET.
+    for (const ch of text.normalize("NFC")) {
         if (ch >= "0" && ch <= "9") {
             // Literary numbers: number sign + upper-cell digits (letters a–j).
             // Consecutive digits share a single number sign (e.g. "12" → ⠼⠁⠃).
