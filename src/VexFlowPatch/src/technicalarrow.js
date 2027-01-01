@@ -148,7 +148,7 @@ export class TechnicalArrow extends Modifier {
     let halfY;
     if (this.circular !== undefined) {
       const radius = staffSpace * 0.62;
-      halfX = radius;
+      halfX = staffSpace * 0.75;
       halfY = radius;
     } else {
       const mag = Math.hypot(this.direction.x, this.direction.y) || 1;
@@ -215,15 +215,18 @@ export class TechnicalArrow extends Modifier {
     const clockwise = this.circular === true;
     // Canvas angles grow clockwise (y points down). Leave a gap for the head.
     const start = -Math.PI / 2;
-    const sweep = (clockwise ? 1 : -1) * Math.PI * 1.7;
+    const sweep = (clockwise ? 1 : -1) * Math.PI * 1.5;
     const end = start + sweep;
     ctx.beginPath();
     ctx.arc(x, y, radius, start, end, !clockwise);
     ctx.stroke();
-    const tipX = x + Math.cos(end) * radius;
-    const tipY = y + Math.sin(end) * radius;
-    // Tangent in the direction of travel.
+    // Tangent in the direction of travel. The head starts at the end of the arc and continues it.
     const tangent = clockwise ? 1 : -1;
-    drawHead(ctx, tipX, tipY, -Math.sin(end) * tangent, Math.cos(end) * tangent, staffSpace * 0.42);
+    const ux = -Math.sin(end) * tangent;
+    const uy = Math.cos(end) * tangent;
+    const head = staffSpace * 0.42;
+    const tipX = x + Math.cos(end) * radius + ux * head;
+    const tipY = y + Math.sin(end) * radius + uy * head;
+    drawHead(ctx, tipX, tipY, ux, uy, head);
   }
 }

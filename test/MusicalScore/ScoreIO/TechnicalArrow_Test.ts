@@ -111,6 +111,15 @@ describe("Technical arrows", () => {
         expect(above.bottom, "an above arrow sits above the staff").to.be.lessThan(staffRect(arrows[0]).top);
         expect(below.top, "a below arrow sits below the staff").to.be.greaterThan(staffRect(arrows[14]).bottom);
 
+        // The head of a circular arrow is at the end of its arc: on the left for clockwise, on the right for anticlockwise.
+        for (const [index, side] of [[12, -1], [13, 1]]) {
+            const [arc, head]: DOMRect[] = Array.from(arrows[index].querySelectorAll("path")).map((path) => path.getBBox());
+            const headX: number = head.x + head.width / 2 - (arc.x + arc.width / 2);
+            const headY: number = head.y + head.height / 2;
+            expect(headX * side, "side of the circular arrow's head").to.be.greaterThan(arc.width / 4);
+            expect(headY, "the head is beside the arc, not below it").to.be.lessThan(arc.y + arc.height);
+        }
+
         osmd.setOptions({ darkMode: true });
         osmd.render();
         for (const arrow of div.querySelectorAll(".vf-technicalarrow")) {
