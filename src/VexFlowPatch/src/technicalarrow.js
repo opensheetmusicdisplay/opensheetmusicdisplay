@@ -174,7 +174,7 @@ export class TechnicalArrow extends Modifier {
     ctx.openGroup('technicalarrow', undefined, { pointerBBox: true });
     ctx.save();
     // Fill and stroke stay as the context left them: darkMode / defaultColorMusic, or the notehead color
-    // that StaveNote.drawModifiers() applies before drawing. Forcing black hid the arrows in dark mode.
+    // that StaveNote.drawModifiers() applies before drawing.
     ctx.setLineWidth(Math.max(1.15, staffSpace * 0.11));
     ctx.setLineCap('round');
     if (this.circular !== undefined) {

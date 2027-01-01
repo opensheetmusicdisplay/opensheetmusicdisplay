@@ -639,7 +639,7 @@ export class SVGContext {
 
   // This is an attempt (hack) to simulate the HTML5 canvas
   // arc method.
-  // VexFlowPatch: partial arcs as in VexFlow 4 (1.2.93 drew them on the wrong circle). Full circles are drawn as before.
+  // VexFlowPatch: draw partial arcs and full circles around the given center.
   arc(x, y, radius, startAngle, endAngle, antiClockwise) {
     const TWO_PI = Math.PI * 2;
     const normalizeAngle = (angle) => ((angle % TWO_PI) + TWO_PI) % TWO_PI;

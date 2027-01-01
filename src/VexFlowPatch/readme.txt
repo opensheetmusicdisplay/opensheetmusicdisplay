@@ -177,7 +177,7 @@ measureText(text, true) returns the text advance (getComputedTextLength()) as th
 setRawFont(): use the whole family after the size (e.g. "Times New Roman" in "10pt Times New Roman"), not only its first word
 openGroup(cls, id, { strokeStyle: true }): the group gets the style of the lines drawn into it (e.g. fill="none" stroke="#000000"),
   which they inherit and leave out, like the SVG defaults that the root svg sets (see stave.js)
-arc(): draw partial arcs correctly, as in vexflow 4 (1.2.93 drew them on the wrong circle)
+arc(): draw partial arcs and full circles around the given center
 
 tables.js (custom addition):
 add inverted triangle notehead ('TI')
