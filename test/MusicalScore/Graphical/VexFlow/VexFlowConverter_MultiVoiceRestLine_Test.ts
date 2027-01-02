@@ -154,3 +154,34 @@ describe("VexFlow Converter - Rests of two voices", () => {
       }
    });
 });
+
+describe("VexFlow Converter - Staff-local rest placement", () => {
+   it("Places the upper eighth rest above the sustained A2 in either XML order", async () => {
+      const sample: string = "test_rest_positioning_consecutive_piano_voices.musicxml";
+      const osmd: OpenSheetMusicDisplay = await render(sample);
+      expectRestLines([osmd.GraphicSheet.MeasureList[0][1]], 1, 3, [4]);
+
+      const score: Document = TestUtils.getScore(sample).cloneNode(true) as Document;
+      const wholeNote: Element = score.querySelector("measure > note:last-child");
+      const backup: Element = wholeNote.previousElementSibling;
+      score.querySelector("rest").parentElement.before(wholeNote, backup);
+      await osmd.load(score);
+      osmd.render();
+      expectRestLines([osmd.GraphicSheet.MeasureList[0][1]], 1, 3, [4]);
+   });
+
+   it.each([[5, 6], [14, 13]])("Follows opposing stems when the lower voice comes first (upper %i, lower %i)",
+      async (upper: number, lower: number) => {
+         const sample: Document = TestUtils.getScore("test_rest_positioning_lower_voice_first.musicxml");
+         const score: Document = sample.cloneNode(true) as Document;
+         for (const voice of Array.from(score.querySelectorAll("voice"))) {
+            if (voice.textContent === "5" || voice.textContent === "6") {
+               voice.textContent = voice.textContent === "5" ? String(upper) : String(lower);
+            }
+         }
+         const osmd: OpenSheetMusicDisplay = TestUtils.createOpenSheetMusicDisplay(TestUtils.getDivElement(document));
+         await osmd.load(score);
+         osmd.render();
+         expectRestLines([osmd.GraphicSheet.MeasureList[0][1]], 1, upper, [4]);
+      });
+});

@@ -17,11 +17,18 @@ describe("VexFlow Converter - Rests next to cross-staff notes", () => {
    /**
     * Loads and renders a sample.
     * @param sample the file name of the sample in test/data
+    * @param renumberBass whether the lower staff uses 3/4 instead of 5/6
     * @returns the OSMD instance
     */
-   async function render(sample: string): Promise<OpenSheetMusicDisplay> {
+   async function render(sample: string, renumberBass: boolean = false): Promise<OpenSheetMusicDisplay> {
       const osmd: OpenSheetMusicDisplay = TestUtils.createOpenSheetMusicDisplay(TestUtils.getDivElement(document));
-      await osmd.load(TestUtils.getScore(sample));
+      const score: Document = TestUtils.getScore(sample);
+      if (renumberBass) {
+         const xml: string = new XMLSerializer().serializeToString(score);
+         await osmd.load(xml.replace(/<voice>5<\/voice>/g, "<voice>3</voice>").replace(/<voice>6<\/voice>/g, "<voice>4</voice>"));
+      } else {
+         await osmd.load(score);
+      }
       osmd.render();
       return osmd;
    }
@@ -78,6 +85,14 @@ describe("VexFlow Converter - Rests next to cross-staff notes", () => {
       expectRestInStaff(measures[0][1], 5, 1);
       // measure 2: voice 2's rest on the upper staff, voice 5's A3 crossing up. As a lower voice's rest, it went below A3.
       expectRestInStaff(measures[1][0], 2, 5);
+   });
+
+   it("Keeps cross-staff rests in their staves with consecutively numbered voices", async () => {
+      const osmd: OpenSheetMusicDisplay = await render("test_rest_positioning_crossstaff_notes.musicxml", true);
+      const measures: GraphicalMeasure[][] = osmd.GraphicSheet.MeasureList;
+      expectRestInStaff(measures[0][1], 3, 1);
+      expectRestInStaff(measures[1][0], 2, 3);
+      expect(drawnY(voiceEntryOnBeat1(measures[3][1], 4))).to.be.above(drawnY(voiceEntryOnBeat1(measures[3][1], 1)));
    });
 
    it("Still moves a rest past a note of the other staff's voice crossing into its staff, away from the other staff", async () => {
