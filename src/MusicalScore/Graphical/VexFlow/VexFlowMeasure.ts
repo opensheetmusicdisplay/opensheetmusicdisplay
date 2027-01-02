@@ -10,6 +10,7 @@ import {ClefInstruction, ClefEnum} from "../../VoiceData/Instructions/ClefInstru
 import {KeyInstruction} from "../../VoiceData/Instructions/KeyInstruction";
 import {RhythmInstruction} from "../../VoiceData/Instructions/RhythmInstruction";
 import {VexFlowConverter} from "./VexFlowConverter";
+import { RestVoicePlacement } from "./RestVoicePlacement";
 import {VexFlowStaffEntry} from "./VexFlowStaffEntry";
 import {VexFlowKeySignatureNote} from "./VexFlowKeySignatureNote";
 import {Beam} from "../../VoiceData/Beam";
@@ -1937,6 +1938,7 @@ export class VexFlowMeasure extends GraphicalMeasure {
     }
 
     public graphicalMeasureCreatedCalculations(): void {
+        let placement: RestVoicePlacement;
         let graceSlur: boolean;
         let graceGVoiceEntriesBefore: GraphicalVoiceEntry[] = [];
         const graveGVoiceEntriesAdded: GraphicalVoiceEntry[] = [];
@@ -1970,7 +1972,10 @@ export class VexFlowMeasure extends GraphicalMeasure {
                     }
                     continue;
                 }
-                (gve as VexFlowVoiceEntry).vfStaveNote = VexFlowConverter.StaveNote(gve);
+                if (!placement && this.ParentStaff.Voices.length > 1 && gve.notes[0]?.sourceNote.isRest()) {
+                    placement = new RestVoicePlacement(this);
+                }
+                (gve as VexFlowVoiceEntry).vfStaveNote = VexFlowConverter.StaveNote(gve, placement);
                 //if (!gve.notes[0].sourceNote.PrintObject) {
                     // note can now also be added as StaveNote instead of GhostNote, because we set it to transparent
 
