@@ -36,6 +36,8 @@ import { GraphicalStaffEntry } from "../GraphicalStaffEntry";
 import { GraphicalLyricEntry } from "../GraphicalLyricEntry";
 import { GraphicalMeasure } from "../GraphicalMeasure";
 import { Staff } from "../../VoiceData/Staff";
+import { Voice } from "../../VoiceData/Voice";
+import { SourceMeasure } from "../../VoiceData/SourceMeasure";
 import { VexFlowStaffEntry } from "./VexFlowStaffEntry";
 import { CollectionUtil } from "../../../Util/CollectionUtil";
 
@@ -304,26 +306,36 @@ export class VexFlowConverter {
     }
 
     /**
-     * Whether a rest that is moved above (or below) the notes of the other voices of its staff entry would be moved towards
-     * the staff of a note's voice, i.e. past a cross-staff note from that staff. MusicXML files usually number the voices of a part
-     * with several staves by staff: 1-4 on the upper staff, 5-8 on the lower one, so voices 1 and 5 are the upper voices.
-     * E.g. the notes of voice 1 that reach down into the lower staff are above the lower staff's voice 5,
-     * so voice 5's rest doesn't go above them, between the staves. Neither does voice 2's rest go below the notes of voice 5
-     * that reach up into the upper staff.
-     * @param restVoiceId the voice of the rest
-     * @param noteVoiceId the voice of a note in the rest's staff entry
-     * @param restAbove whether the rest is moved above the other voices' notes (upper voice), or else below them
-     * @param numberOfStaves the number of staves of the part
-     * @returns true if the note's voice belongs to another staff of the part, on the side the rest would be moved to
+     * The staff a voice primarily occupies in this measure. A voice used on several staves can begin the measure
+     * with a cross-staff note, so its first entry does not necessarily identify its staff.
+     * @param voice the voice to locate
+     * @param measure the source measure containing the rest
+     * @returns the staff with a majority of the voice's entries, or undefined if no staff has a majority
      */
-    private static restMovesTowardsStaffOfVoice(restVoiceId: number, noteVoiceId: number, restAbove: boolean, numberOfStaves: number): boolean {
-        const restVoiceStaffIndex: number = Math.floor((restVoiceId - 1) / 4);
-        const noteVoiceStaffIndex: number = Math.floor((noteVoiceId - 1) / 4);
-        const isStaffIndex: (index: number) => boolean = (index: number): boolean => index >= 0 && index < numberOfStaves; // false for NaN
-        if (!isStaffIndex(restVoiceStaffIndex) || !isStaffIndex(noteVoiceStaffIndex) || noteVoiceStaffIndex === restVoiceStaffIndex) {
-            return false; // same staff, or voice numbers that don't follow the numbering by staff
+    private static mainStaffOfVoice(voice: Voice, measure: SourceMeasure): Staff {
+        const staves: Staff[] = voice.Parent.Staves.filter((staff: Staff): boolean => staff.Voices.includes(voice));
+        if (staves.length <= 1) {
+            return staves[0];
         }
-        return (noteVoiceStaffIndex < restVoiceStaffIndex) === restAbove;
+        const counts: number[] = staves.map((staff: Staff): number => measure.VerticalSourceStaffEntryContainers.reduce(
+            (count, container): number => count + (container.StaffEntries[staff.idInMusicSheet]?.VoiceEntries.some(
+                (entry: VoiceEntry): boolean => entry.ParentVoice === voice && !entry.IsGrace) ? 1 : 0), 0));
+        const total: number = counts.reduce((sum, count): number => sum + count, 0);
+        return staves[counts.findIndex((count: number): boolean => count > total / 2)];
+    }
+
+    /**
+     * Whether the rest would move towards a voice crossing into its staff from the side the rest is on.
+     * @param note the cross-staff note candidate
+     * @param restStaff the staff where the rest is drawn
+     * @param restAbove whether the rest moves above the other voices' notes
+     * @returns true if the note's voice primarily occupies a staff on that side
+     */
+    private static restMovesTowardsStaffOfVoice(note: GraphicalNote, restStaff: Staff, restAbove: boolean): boolean {
+        const noteVoice: Voice = note.sourceNote.ParentVoiceEntry.ParentVoice;
+        const voiceStaff: Staff = VexFlowConverter.mainStaffOfVoice(noteVoice, note.sourceNote.SourceMeasure);
+        return voiceStaff !== undefined && voiceStaff !== restStaff &&
+            (voiceStaff.idInMusicSheet < restStaff.idInMusicSheet) === restAbove;
     }
 
     /**
@@ -368,20 +380,20 @@ export class VexFlowConverter {
      * that doesn't count as present, so both rests stay in the middle of the staff, drawn on top of each other.
      * @param rest the rest
      * @param gve the rest's voice entry
+     * @param isUpperVoiceRest whether the rest goes above the other voices' notes
      * @param centeredInMeasure whether the rest is a measure rest drawn in the middle of the measure: it is then next to the notes
      *  that sound in the middle half of the measure (see soundsInMiddleOfMeasure()), else next to the notes of its staff entry
      * @returns whether another voice is present, the visible notes next to the rest, and whether a cross-staff note was left out
      *  of them (see restMovesTowardsStaffOfVoice())
      */
-    private static otherVoicesNextToRest(rest: GraphicalNote, gve: GraphicalVoiceEntry, centeredInMeasure: boolean):
+    private static otherVoicesNextToRest(rest: GraphicalNote, gve: GraphicalVoiceEntry, isUpperVoiceRest: boolean,
+        centeredInMeasure: boolean):
         { otherVoicePresent: boolean, notesToAvoid: GraphicalNote[], crossStaffNoteLeftOut: boolean } {
         const result: { otherVoicePresent: boolean, notesToAvoid: GraphicalNote[], crossStaffNoteLeftOut: boolean } =
             { otherVoicePresent: false, notesToAvoid: [], crossStaffNoteLeftOut: false };
         const measure: GraphicalMeasure = gve.parentStaffEntry.parentMeasure;
         const measureDuration: number = measure.parentSourceMeasure.Duration.RealValue;
-        const restVoiceId: number = gve.parentVoiceEntry.ParentVoice.VoiceId;
-        const isUpperVoiceRest: boolean = restVoiceId === 1 || restVoiceId === 5;
-        const numberOfStaves: number = rest.sourceNote.ParentStaff.ParentInstrument.Staves.length;
+        const restVoice: Voice = gve.parentVoiceEntry.ParentVoice;
         const restStart: number = gve.parentVoiceEntry.Timestamp.RealValue;
         const restLength: number = rest.sourceNote.Length.RealValue;
         // a centered measure rest is drawn for the whole measure
@@ -389,8 +401,7 @@ export class VexFlowConverter {
         const spanEnd: number = centeredInMeasure ? Math.max(measureDuration, restStart + restLength) : restStart + restLength;
         for (const staffEntry of measure.staffEntries) {
             for (const otherGve of staffEntry.graphicalVoiceEntries) {
-                const voiceId: number = otherGve.parentVoiceEntry.ParentVoice.VoiceId;
-                if (voiceId === restVoiceId) {
+                if (otherGve.parentVoiceEntry.ParentVoice === restVoice) {
                     continue;
                 }
                 const start: number = otherGve.parentVoiceEntry.Timestamp.RealValue;
@@ -415,7 +426,7 @@ export class VexFlowConverter {
                     // A cross-staff note doesn't move the rest towards the staff of its voice (see restMovesTowardsStaffOfVoice()).
                     //   Like in MuseScore, the rest stays at its position then, and VexFlow's StaveNote.format() still moves it
                     //   a line away if it overlaps the note.
-                    if (VexFlowConverter.restMovesTowardsStaffOfVoice(restVoiceId, voiceId, isUpperVoiceRest, numberOfStaves)) {
+                    if (VexFlowConverter.restMovesTowardsStaffOfVoice(otherNote, measure.ParentStaff, isUpperVoiceRest)) {
                         result.crossStaffNoteLeftOut = true;
                         continue;
                     }
@@ -590,15 +601,20 @@ export class VexFlowConverter {
                     }
                 }
                 //If we have more than one visible voice entry, shift the rests so no collision occurs
-                if (note.sourceNote.ParentStaff.Voices.length > 1) {
-                    const restVoiceId: number = note.parentVoiceEntry.parentVoiceEntry.ParentVoice.VoiceId;
-                    const isUpperVoiceRest: boolean = restVoiceId === 1 || restVoiceId === 5;
+                const restStaff: Staff = gve.parentStaffEntry.parentMeasure.ParentStaff;
+                if (restStaff.Voices.length > 1) {
+                    const restVoice: Voice = gve.parentVoiceEntry.ParentVoice;
+                    const sourceMeasure: SourceMeasure = note.sourceNote.SourceMeasure;
+                    // Use the first voice local to this staff, skipping voices that mainly occupy the other staves.
+                    const upperVoice: Voice = restStaff.Voices.find((voice: Voice): boolean =>
+                        VexFlowConverter.mainStaffOfVoice(voice, sourceMeasure) === restStaff);
+                    const isUpperVoiceRest: boolean = restVoice === upperVoice;
                     const restExtent: { above: number, below: number } = VexFlowConverter.RestExtents[duration];
                     if (restExtent && gve.parentStaffEntry.parentMeasure.ParentStaff.StafflineCount === 5) {
                         // A rest stays in the same position relative to the staff lines, see lineOfRest().
                         //   (Staves with another number of lines, and breve rests, keep the placement below.)
                         const otherVoices: { otherVoicePresent: boolean, notesToAvoid: GraphicalNote[], crossStaffNoteLeftOut: boolean } =
-                            VexFlowConverter.otherVoicesNextToRest(note, gve, alignCenter);
+                            VexFlowConverter.otherVoicesNextToRest(note, gve, isUpperVoiceRest, alignCenter);
                         if (otherVoices.otherVoicePresent) {
                             keys = ["b/4"]; // the middle line, see VexFlowConverter.RestMiddleLine
                             // A shorter rest next to a cross-staff note of the staff on its side stays in the middle, and StaveNote.format()
@@ -612,8 +628,7 @@ export class VexFlowConverter {
                     } else {
                         const staffGves: GraphicalVoiceEntry[] = note.parentVoiceEntry.parentStaffEntry.graphicalVoiceEntries;
                         //Find all visible voice entries (don't want invisible rests/notes causing visible shift)
-                        const lineShiftDirection: number = isUpperVoiceRest ? 1 : -1; // voice 1: put rest above (-y). other voices: below
-                        const numberOfStaves: number = note.sourceNote.ParentStaff.ParentInstrument.Staves.length;
+                        const lineShiftDirection: number = isUpperVoiceRest ? 1 : -1;
                         let maxHalftone: number;
                         let linesShift: number;
                         for (const staffGve of staffGves) {
@@ -622,8 +637,7 @@ export class VexFlowConverter {
                                     continue;
                                 }
                                 // A cross-staff note doesn't move the rest towards the staff of its voice (see restMovesTowardsStaffOfVoice()).
-                                const noteVoiceId: number = gveNote.parentVoiceEntry.parentVoiceEntry.ParentVoice.VoiceId;
-                                if (VexFlowConverter.restMovesTowardsStaffOfVoice(restVoiceId, noteVoiceId, isUpperVoiceRest, numberOfStaves)) {
+                                if (VexFlowConverter.restMovesTowardsStaffOfVoice(gveNote, restStaff, isUpperVoiceRest)) {
                                     continue;
                                 }
                                 // unfortunately, we don't have functional note bounding boxes at this point,

@@ -154,3 +154,16 @@ describe("VexFlow Converter - Rests of two voices", () => {
       }
    });
 });
+
+describe("VexFlow Converter - Staff-local rest placement", () => {
+   it.each([[3, 4], [5, 6], [13, 14]])("Places the bass staff's upper rest above the sustained note (voices %i and %i)",
+      async (upper: number, lower: number) => {
+         const osmd: OpenSheetMusicDisplay = TestUtils.createOpenSheetMusicDisplay(TestUtils.getDivElement(document));
+         const score: string = new XMLSerializer().serializeToString(
+            TestUtils.getScore("test_rest_positioning_consecutive_piano_voices.musicxml"));
+         await osmd.load(score.replace(/<voice>3<\/voice>/g, `<voice>${upper}</voice>`)
+            .replace(/<voice>4<\/voice>/g, `<voice>${lower}</voice>`));
+         osmd.render();
+         expectRestLines([osmd.GraphicSheet.MeasureList[0][1]], 1, upper, [4]);
+      });
+});
